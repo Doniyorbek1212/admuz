@@ -85,3 +85,36 @@ async def test_admin_adds_edits_and_hides_places(new_customer, client, session_f
     assert (await client.delete(f"/v1/admin/places/{place_id}", headers=admin)).status_code == 204
     listed = (await client.get("/v1/admin/places", params={"region": "Namangan"}, headers=admin)).json()
     assert listed["total"] == 0
+
+
+async def test_admin_regions_list_districts_and_categories(client, session_factory):
+    key = new_secret()
+    async with session_factory() as db:
+        db.add(AdminUser(name="viewer-regions", key_hash=sha256_hex(key), role=AdminRole.VIEWER))
+        db.add(Place(category=PlaceCategory.FOOD, region="Namangan", district="Yangi mahalla", name="OSM kafe", source_ref="osm:node/9"))
+        await db.commit()
+    resp = await client.get("/v1/admin/places/regions", headers={"X-Admin-Key": key})
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert "food" in data["categories"] and "taxi" in data["categories"]
+    namangan = next(r for r in data["regions"] if r["name"] == "Namangan")
+    assert "Chust tumani" in namangan["districts"]
+    assert "Yangi mahalla" in namangan["districts"]  # a district the OpenStreetMap import brought in
+
+
+async def test_admin_can_hide_an_imported_place_in_an_imported_district(client, session_factory):
+    key = new_secret()
+    async with session_factory() as db:
+        db.add(AdminUser(name="support-osm", key_hash=sha256_hex(key), role=AdminRole.SUPPORT))
+        place = Place(category=PlaceCategory.FOOD, region="Namangan", district="Eski shahar", name="OSM oshxona", source_ref="osm:node/7")
+        db.add(place)
+        await db.commit()
+        place_id = str(place.id)
+    admin = {"X-Admin-Key": key}
+    body = {"category": "food", "region": "Namangan", "district": "Eski shahar", "name": "OSM oshxona", "active": False}
+    resp = await client.put(f"/v1/admin/places/{place_id}", json=body, headers=admin)
+    assert resp.status_code == 200, resp.text
+
+    unknown = await client.put(f"/v1/admin/places/{place_id}", json=body | {"district": "Yo'q tuman"}, headers=admin)
+    assert unknown.status_code == 422
+    assert unknown.json()["detail"]["code"] == "UNKNOWN_DISTRICT"

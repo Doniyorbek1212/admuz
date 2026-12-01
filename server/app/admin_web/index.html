@@ -2,13 +2,20 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0c3431">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
 <title>UZARO Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin_mobile.css">
 <script src="admin.js" defer></script>
+<script src="admin_shell.js" defer></script>
 <script src="admin_movies.js" defer></script>
 <script src="admin_music.js" defer></script>
 <script src="admin_banned.js" defer></script>
@@ -16,6 +23,7 @@
 <script src="admin_quick_links.js" defer></script>
 <script src="admin_games.js" defer></script>
 <script src="admin_ai.js" defer></script>
+<script src="admin_places.js" defer></script>
 </head>
 <body>
 <div id="login" class="login">
@@ -25,13 +33,13 @@
     <p class="muted">Admin login va parolingizni kiriting.</p>
     <div id="by-password" class="field-group">
       <label for="admin-login">Login</label>
-      <input id="admin-login" autocomplete="username" spellcheck="false">
+      <input id="admin-login" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next">
       <label for="admin-password">Parol</label>
-      <input id="admin-password" type="password" autocomplete="current-password">
+      <input id="admin-password" type="password" autocomplete="current-password" enterkeyhint="go">
     </div>
     <div id="by-key" class="field-group" hidden>
       <label for="admin-key">Admin kaliti</label>
-      <input id="admin-key" type="password" spellcheck="false">
+      <input id="admin-key" type="password" autocapitalize="none" spellcheck="false" enterkeyhint="go">
     </div>
     <p id="login-error" class="error" role="alert" hidden></p>
     <button class="btn primary wide" type="submit">Kirish</button>
@@ -40,22 +48,26 @@
 </div>
 
 <div id="app" class="shell" hidden>
-  <aside class="side" id="side">
-    <div class="side-brand"><div class="brand-mark small" aria-hidden="true">U</div><div><b>UZARO</b><span>Admin panel</span></div></div>
+  <aside class="side" id="side" aria-label="Bo'limlar menyusi">
+    <div class="side-brand"><div class="brand-mark small" aria-hidden="true">U</div><div><b>UZARO</b><span>Admin panel</span></div>
+      <button class="icon-btn side-close" id="side-close" type="button" aria-label="Menyuni yopish">✕</button></div>
     <nav id="nav" aria-label="Bo'limlar"></nav>
     <div class="side-foot">
       <div id="whoami" class="who"></div>
       <button class="btn ghost wide" id="logout" type="button">Chiqish</button>
     </div>
   </aside>
+  <div id="scrim" class="scrim" hidden></div>
   <main class="main">
     <header class="top">
-      <button class="icon-btn menu" id="menu" type="button" aria-label="Menyu">☰</button>
+      <button class="icon-btn menu" id="menu" type="button" aria-label="Menyu" aria-controls="side" aria-expanded="false">☰</button>
       <h2 id="page-title"></h2>
       <div class="top-actions" id="top-actions"></div>
+      <button class="icon-btn refresh" id="refresh" type="button" aria-label="Yangilash" title="Yangilash">↻</button>
     </header>
     <section id="page" class="page" aria-live="polite"></section>
   </main>
+  <nav id="bottom-nav" class="bottom-nav" aria-label="Asosiy bo'limlar"></nav>
 </div>
 
 <div id="modal" class="modal" hidden>

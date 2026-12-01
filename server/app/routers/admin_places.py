@@ -9,11 +9,11 @@ from sqlalchemy import func, select
 
 from app.db import like_pattern
 from app.deps import DbDep, require_admin
-from app.errors import bad_request, not_found
-from app.market import Region
+from app.errors import ApiError, bad_request, not_found
+from app.market import REGIONS, Region
 from app.models import AdminRole, AdminUser, Place, PlaceCategory
 from app.places_regions import is_district_of
-from app.routers.places import place_out
+from app.routers.places import districts_of, place_out
 from app.services.audit import audit
 
 router = APIRouter(prefix="/v1/admin/places", tags=["admin"])
@@ -49,12 +49,16 @@ class PlaceIn(BaseModel):
     sort_order: Annotated[int, Field(ge=-1000, le=1000)] = 0
 
     @model_validator(mode="after")
-    def _district_in_region(self) -> "PlaceIn":
+    def _blank_district_is_none(self) -> "PlaceIn":
         if self.district == "":
             self.district = None
-        if self.district and not is_district_of(self.region, self.district):
-            raise ValueError("district does not belong to the region")
         return self
+
+
+async def _check_district(db: DbDep, body: PlaceIn) -> None:
+    """The district must belong to the region: a known one, or one the OpenStreetMap import brought in."""
+    if body.district and not is_district_of(body.region, body.district) and body.district not in await districts_of(db, body.region):
+        raise ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, "UNKNOWN_DISTRICT")
 
 
 async def _place(db: DbDep, place_id: uuid.UUID) -> Place:
@@ -62,6 +66,15 @@ async def _place(db: DbDep, place_id: uuid.UUID) -> Place:
     if place is None:
         raise not_found("PLACE_NOT_FOUND")
     return place
+
+
+@router.get("/regions")
+async def regions(admin: Viewer, db: DbDep) -> dict[str, Any]:
+    """Regions with their districts and the place categories, for the panel's filters and edit form."""
+    return {
+        "regions": [{"name": name, "districts": await districts_of(db, name)} for name in REGIONS],
+        "categories": [c.value for c in PlaceCategory],
+    }
 
 
 @router.get("")
@@ -91,6 +104,7 @@ async def list_places(
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_place(body: PlaceIn, admin: Support, db: DbDep) -> dict[str, Any]:
+    await _check_district(db, body)
     place = Place(**body.model_dump())
     db.add(place)
     await db.flush()
@@ -103,6 +117,7 @@ async def create_place(body: PlaceIn, admin: Support, db: DbDep) -> dict[str, An
 @router.put("/{place_id}")
 async def update_place(place_id: uuid.UUID, body: PlaceIn, admin: Support, db: DbDep) -> dict[str, Any]:
     place = await _place(db, place_id)
+    await _check_district(db, body)
     for field, value in body.model_dump().items():
         setattr(place, field, value)
     audit(db, admin.name, "place_updated", str(place.id), name=place.name)

@@ -59,7 +59,7 @@ function movieCard(t) {
     const local = uploads.get(v.id);
     const percent = local !== undefined ? local : v.percent;
     const bar = local !== undefined || ['processing'].includes(v.status)
-      ? `<div class="progress" title="${percent}%"><span style="width:${percent}%"></span></div><small class="muted">${local !== undefined ? 'Brauzerdan yuklanmoqda' : v.stage === 'telegram' ? 'Telegramga yuborilmoqda' : 'Siqilmoqda'} ${percent}%</small>` : '';
+      ? `<progress class="meter video-bar" max="100" value="${Number(percent) || 0}" aria-label="${Number(percent) || 0}%"></progress><small class="muted">${local !== undefined ? 'Brauzerdan yuklanmoqda' : v.stage === 'telegram' ? 'Telegramga yuborilmoqda' : 'Siqilmoqda'} ${percent}%</small>` : '';
     const sizes = v.status === 'ready' ? `${esc(mb(v.original_bytes))} → <b>${esc(mb(v.compressed_bytes))}</b> · ${v.height}p` : esc(mb(v.original_bytes));
     return `<li><div class="toolbar"><b>${esc(label)}</b>${v.name ? ` ${esc(v.name)}` : ''}${pillOf(v.status)}<span class="muted">${sizes}</span></div>${bar}
       ${v.error ? `<small class="bad-text">${esc(v.error)}</small>` : ''}
@@ -222,9 +222,9 @@ async function sendChunks(id, file, start, chunk, el) {
 function updateBar(id) {
   const percent = uploads.get(id);
   const card = document.querySelector(`[data-id="${CSS.escape(id)}"]`)?.closest('li');
-  const bar = card?.querySelector('.progress span');
-  if (bar) bar.style.width = `${percent}%`;
-  const label = card?.querySelector('.progress + small');
+  const bar = card?.querySelector('progress.video-bar');
+  if (bar) bar.value = percent;
+  const label = card?.querySelector('progress.video-bar + small');
   if (label) label.textContent = `Brauzerdan yuklanmoqda ${percent}%`;
 }
 

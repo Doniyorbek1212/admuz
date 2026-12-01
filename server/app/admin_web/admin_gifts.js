@@ -1,7 +1,7 @@
 'use strict';
 // "Sovg'alar" page: the UZARO gift catalog (animated WebP/GIF, price, order, hide) and balance top-ups, which
 // customers pay by card transfer: check the receipt, approve to credit the balance or reject with a reason.
-/* global api, run, esc, toast, openModal, closeModal, confirmBox, can, ERRORS, fetchJson, som, date, showReceipt, errorText */
+/* global api, run, esc, toast, openModal, closeModal, confirmBox, askReason, can, ERRORS, fetchJson, som, date, showReceipt, errorText */
 
 Object.assign(ERRORS, {
   NOT_A_GIFT_ANIMATION: "Fayl animatsion WebP yoki GIF bo'lishi kerak", GIFT_NOT_FOUND: "Sovg'a topilmadi",
@@ -111,7 +111,7 @@ function packForm(el, pack = PACKS.gifts) {
       <div class="field"><label for="p-dir">Papkani tanlang (manifest.json va fayllar) — eng qulayi, hajm cheklovi yo'q</label>
         <input id="p-dir" type="file" webkitdirectory multiple></div>
       <div class="field"><label for="p-file">yoki bitta ZIP (30 MB gacha)</label><input id="p-file" type="file" accept=".zip,application/zip"></div>
-      <div id="p-error" class="pill bad" hidden style="white-space:pre-line"></div>
+      <div id="p-error" class="pill bad pre-line" hidden></div>
       <div><button class="btn primary" type="submit" id="p-go">Yuklash</button></div>
       ${pack.guide}
     </form>`);
@@ -306,10 +306,9 @@ async function renderTopups(el, state) {
         if (await run(() => api(`${path}/approve`, { method: 'POST' }), "Balansga qo'shildi")) renderTopups(el, state);
         return undefined;
       }
-      const reason = prompt('Rad etish sababi (foydalanuvchiga ko\'rinadi):');
-      if (reason && reason.trim().length >= 3 && await run(() => api(`${path}/reject`, { method: 'POST', body: { reason: reason.trim() } }), 'Rad etildi')) {
-        renderTopups(el, state);
-      } else if (reason !== null) toast('Sabab kamida 3 ta harf bo\'lsin', true);
+      // A modal, not prompt(): in-app browsers on phones (Telegram, WebView) often block native dialogs.
+      const reason = await askReason("To'lovni rad etish", 'Masalan: chek summasi mos emas');
+      if (reason && await run(() => api(`${path}/reject`, { method: 'POST', body: { reason } }), 'Rad etildi')) renderTopups(el, state);
       return undefined;
     };
   });

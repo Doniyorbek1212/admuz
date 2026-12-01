@@ -32,6 +32,7 @@ const ERRORS = {
   RATE_LIMITED: "Juda ko'p urinish. 15 daqiqadan keyin qayta urining.", RECEIPT_REQUIRED: "To'lov cheki yuklanmagan",
   AD_NOT_PENDING_REVIEW: 'Reklama tekshiruv holatida emas', AD_NOT_EXPIRED: "Faqat muddati o'tgan reklamani o'chirish mumkin",
   AD_NOT_APPROVED: 'Faqat tasdiqlangan reklamani uzaytirish mumkin', SHOP_NOT_REVIEWABLE: "Bu do'konni hozir tekshirib bo'lmaydi",
+  NETWORK: "Internet aloqasi yo'q. Ulanishni tekshirib, qayta urinib ko'ring.",
   ADMIN_NAME_TAKEN: 'Bu nom band', HTTP_422: "Maydonlarni tekshiring", CANNOT_CHANGE_OWN_ACCESS: "O'zingizning huquqingizni o'chira olmaysiz", VALIDATION_FAILED: "Maydonlarni tekshiring",
 };
 
@@ -56,11 +57,17 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = 'GET', body, raw = false } = {}) {
-  const res = await fetch(path, {
-    method,
-    headers: { 'X-Admin-Key': state.key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { 'X-Admin-Key': state.key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (_) {
+    // Phones drop off the network often: say so instead of a bare "Failed to fetch".
+    throw new ApiError('NETWORK', 0);
+  }
   if (res.status === 401) { logout(); throw new ApiError('ADMIN_KEY_INVALID', 401); }
   if (!res.ok) {
     let code = `HTTP_${res.status}`;
@@ -89,17 +96,27 @@ async function run(action, success) {
 
 // ------------------------------------------------------------------ modal
 
+// On a phone the first field would pop the keyboard over half the sheet: focus the dialog itself instead.
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
 function openModal(title, html) {
+  if ($('#modal').hidden) openModal.returnFocus = document.activeElement;
   $('#modal-title').textContent = title;
   $('#modal-body').innerHTML = html;
+  $('#modal-body').scrollTop = 0;
   $('#modal').hidden = false;
-  $('#modal-body').querySelector('input, textarea, select, button')?.focus();
+  document.body.classList.add('lock');
+  if (isTouch()) $('#modal-close').focus({ preventScroll: true });
+  else $('#modal-body').querySelector('input, textarea, select, button')?.focus();
   return $('#modal-body');
 }
 function closeModal() {
   $('#modal').hidden = true;
   $('#modal-body').querySelectorAll('img[data-blob]').forEach((img) => URL.revokeObjectURL(img.src));
   $('#modal-body').innerHTML = '';
+  if (!$('#side').classList.contains('open')) document.body.classList.remove('lock');
+  openModal.returnFocus?.focus?.({ preventScroll: true });
+  openModal.returnFocus = null;
 }
 
 function askReason(title, placeholder) {
@@ -135,7 +152,7 @@ function askDays() {
 
 function confirmBox(title, text, okLabel = 'Ha') {
   return new Promise((resolve) => {
-    const body = openModal(title, `<p>${esc(text)}</p><div class="toolbar"><button class="btn primary" id="c-ok" type="button">${esc(okLabel)}</button><button class="btn" id="c-no" type="button">Bekor qilish</button></div>`);
+    const body = openModal(title, `<p class="pre-line">${esc(text)}</p><div class="toolbar"><button class="btn primary" id="c-ok" type="button">${esc(okLabel)}</button><button class="btn" id="c-no" type="button">Bekor qilish</button></div>`);
     body.querySelector('#c-ok').onclick = () => { closeModal(); resolve(true); };
     body.querySelector('#c-no').onclick = () => { closeModal(); resolve(false); };
   });
@@ -157,10 +174,12 @@ function mediaHtml(type, url) {
 
 // ------------------------------------------------------------------ pages
 
+// `short` labels the phone's bottom bar, where a full title does not fit.
 const PAGES = {
-  dashboard: { title: 'Bosh sahifa', role: 'viewer', render: renderDashboard },
-  ads: { title: 'Reklamalar', role: 'viewer', render: renderAds, count: 'ads_pending' },
-  shops: { title: 'Biznes profillar', role: 'viewer', render: renderShops, count: 'shops_pending' },
+  dashboard: { title: 'Bosh sahifa', short: 'Asosiy', role: 'viewer', render: renderDashboard },
+  ads: { title: 'Reklamalar', short: 'Reklama', role: 'viewer', render: renderAds, count: 'ads_pending' },
+  shops: { title: 'Biznes profillar', short: "Do'konlar", role: 'viewer', render: renderShops, count: 'shops_pending' },
+  places: { title: "Hudud ma'lumotnomasi", role: 'viewer', render: (el, arg) => renderPlaces(el, arg) }, // admin_places.js
   movies: { title: 'Kinolar', role: 'viewer', render: (el, arg) => renderMovies(el, arg) }, // admin_movies.js
   music: { title: 'Musiqa', role: 'viewer', render: (el, arg) => renderMusic(el, arg) }, // admin_music.js
   gifts: { title: "Sovg'alar", role: 'viewer', render: (el, arg) => renderGifts(el, arg) }, // admin_gifts.js
@@ -168,7 +187,7 @@ const PAGES = {
   quick: { title: 'Tezkor havolalar', role: 'viewer', render: (el) => renderQuickLinks(el) }, // admin_quick_links.js
   ai: { title: 'UZARO AI', role: 'viewer', render: (el) => renderAi(el) }, // admin_ai.js
   games: { title: "O'yinlar va musobaqalar", role: 'viewer', render: (el, arg) => renderGames(el, arg) }, // admin_games.js
-  users: { title: 'Foydalanuvchilar', role: 'support', render: renderUsers },
+  users: { title: 'Foydalanuvchilar', short: 'Odamlar', role: 'support', render: renderUsers },
   settings: { title: 'Sozlamalar', role: 'viewer', render: renderSettings },
   admins: { title: 'Adminlar', role: 'owner', render: renderAdmins },
   audit: { title: 'Audit jurnali', role: 'owner', render: renderAudit },
@@ -178,20 +197,31 @@ function renderNav() {
   const current = location.hash.slice(1).split('/')[0] || 'dashboard';
   $('#nav').innerHTML = Object.entries(PAGES).filter(([, p]) => can(p.role)).map(([id, p]) => {
     const n = p.count ? state.summary[p.count] || 0 : 0;
-    return `<a href="#${id}" ${id === current ? 'aria-current="page"' : ''}>${esc(p.title)}${n ? `<span class="count">${n}</span>` : ''}</a>`;
+    return `<a href="#${id}" ${id === current ? 'aria-current="page"' : ''}>${icon(id)}<span class="nav-label">${esc(p.title)}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`;
   }).join('');
+  renderBottomNav(); // admin_shell.js
 }
+
+const SKELETON = '<div class="skeleton-page" aria-label="Yuklanmoqda"><div class="sk sk-row"></div><div class="sk-grid"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div><div class="sk sk-tall"></div></div>';
 
 async function route() {
   const [id, arg] = location.hash.slice(1).split('/');
   const page = PAGES[id] && can(PAGES[id].role) ? PAGES[id] : PAGES.dashboard;
+  const changed = route.last !== id;
+  route.last = id;
   $('#page-title').textContent = page.title;
+  document.title = `${page.title} · UZARO Admin`;
   $('#top-actions').innerHTML = '';
-  $('#side').classList.remove('open');
+  closeDrawer(); // admin_shell.js
+  $('#refresh').classList.add('spinning');
   state.summary = (await run(() => api('/v1/admin/review/summary'))) || state.summary;
   renderNav();
-  $('#page').innerHTML = '<p class="muted">Yuklanmoqda…</p>';
-  try { await page.render($('#page'), arg); } catch (e) { $('#page').innerHTML = `<div class="empty">${esc(errorText(e))}</div>`; }
+  if (changed) { $('#page').innerHTML = SKELETON; window.scrollTo({ top: 0 }); }
+  try { await page.render($('#page'), arg); } catch (e) {
+    $('#page').innerHTML = `<div class="empty">${esc(errorText(e))}<div><button class="btn gap-top" type="button" id="retry">Qayta urinish</button></div></div>`;
+    $('#retry').onclick = () => route();
+  }
+  $('#refresh').classList.remove('spinning');
 }
 
 // dashboard
@@ -228,7 +258,7 @@ async function renderDashboard(el) {
   const shopsActive = s.shops.approved || 0;
   el.innerHTML = `
     <div class="kpis">
-      <div class="kpi"><span class="label">Foydalanuvchilar</span><span class="value">${s.users.total}</span><span class="sub">+${s.users.new_7d} oxirgi 7 kunda</span></div>
+      <div class="kpi lead"><span class="label">Foydalanuvchilar</span><span class="value">${s.users.total}</span><span class="sub">+${s.users.new_7d} oxirgi 7 kunda</span></div>
       <div class="kpi"><span class="label">Faol biznes profillar</span><span class="value">${shopsActive}</span><span class="sub">${s.products_active} ta mahsulot sotuvda</span></div>
       <div class="kpi"><span class="label">Hozir ko'rsatilayotgan reklama</span><span class="value">${s.ads_live}</span><span class="sub">${s.ads.approved || 0} ta tasdiqlangan jami</span></div>
       <div class="kpi money"><span class="label">Tushum (tasdiqlangan)</span><span class="value">${esc(som(s.revenue_uzs.total))}</span><span class="sub">Reklama ${esc(som(s.revenue_uzs.ads))} · Do'kon ${esc(som(s.revenue_uzs.shops))}</span></div>
@@ -660,14 +690,24 @@ const ACTION_LABEL = {
   customer_viewed: "Foydalanuvchi ko'rildi", override_granted: 'Imkoniyat berildi', override_revoked: 'Imkoniyat olib qo\'yildi', credits_adjusted: "Kreditlar o'zgartirildi",
   movie_created: "Kino qo'shildi", movie_updated: 'Kino tahrirlandi', movie_deleted: "Kino o'chirildi", movie_video_started: 'Video yuklash boshlandi', movie_video_published: 'Video bot orqali joylandi',movie_video_deleted: "Video o'chirildi",
   settings_updated: "Sozlamalar o'zgartirildi", admin_login: 'Panelga kirdi', admin_credentials_set: 'Login/parol berildi', admin_created: 'Admin yaratildi', admin_updated: "Admin o'zgartirildi", product_hidden: 'Mahsulot yashirildi', product_shown: "Mahsulot qayta ko'rsatildi",
+  place_created: "Joy qo'shildi", place_updated: 'Joy tahrirlandi', place_deleted: "Joy o'chirildi",
 };
 
 async function renderAudit(el) {
   const rows = await api('/v1/admin/audit?limit=500');
-  el.innerHTML = rows.length ? `<div class="table-wrap"><table><thead><tr><th>Vaqt</th><th>Kim</th><th>Amal</th><th>Obyekt</th><th>Tafsilot</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td class="muted num">${esc(date(r.at))}</td><td>${esc(r.actor)}</td><td>${esc(ACTION_LABEL[r.action] || r.action)}</td>
-      <td class="mono">${esc(r.target)}</td><td class="muted">${esc(Object.entries(r.details || {}).map(([k, v]) => `${k}: ${v}`).join(', '))}</td></tr>`).join('')}
-  </tbody></table></div>` : '<div class="empty">Jurnal bo\'sh</div>';
+  if (!rows.length) { el.innerHTML = '<div class="empty">Jurnal bo\'sh</div>'; return; }
+  const text = (r) => `${r.actor} ${ACTION_LABEL[r.action] || r.action} ${r.target} ${JSON.stringify(r.details || {})}`.toLowerCase();
+  el.innerHTML = `<div class="toolbar"><input id="au-q" type="search" placeholder="Kim, amal yoki obyekt bo'yicha" class="narrow"><span class="muted" id="au-n">${rows.length} ta yozuv</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Vaqt</th><th>Kim</th><th>Amal</th><th>Obyekt</th><th>Tafsilot</th></tr></thead><tbody id="au-list">
+    ${rows.map((r) => `<tr data-q="${esc(text(r))}"><td class="muted num">${esc(date(r.at))}</td><td>${esc(r.actor)}</td><td>${esc(ACTION_LABEL[r.action] || r.action)}</td>
+      <td class="mono wrap">${esc(r.target)}</td><td class="muted wrap">${esc(Object.entries(r.details || {}).map(([k, v]) => `${k}: ${v}`).join(', '))}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  el.querySelector('#au-q').oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    let shown = 0;
+    el.querySelectorAll('#au-list tr').forEach((tr) => { tr.hidden = Boolean(q) && !tr.dataset.q.includes(q); if (!tr.hidden) shown += 1; });
+    el.querySelector('#au-n').textContent = q ? `${shown} / ${rows.length} ta` : `${rows.length} ta yozuv`;
+  };
 }
 
 // ------------------------------------------------------------------ session
@@ -703,6 +743,8 @@ function logout() {
   state.key = '';
   state.me = null;
   store.remove('uzaroAdminKey');
+  if (!$('#modal').hidden) closeModal();
+  closeDrawer(); // admin_shell.js
   $('#app').hidden = true;
   $('#login').hidden = false;
   $('#admin-key').value = '';
@@ -732,7 +774,6 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#switch-mode').textContent = byKey ? 'Login va parol bilan kirish' : 'Kalit bilan kirish';
   };
   $('#logout').onclick = logout;
-  $('#menu').onclick = () => $('#side').classList.toggle('open');
   $('#modal-close').onclick = closeModal;
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });

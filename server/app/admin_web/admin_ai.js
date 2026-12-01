@@ -28,7 +28,7 @@ async function renderAi(el) {
           <span class="muted">Masalan: gemini-3.8-flash (tez va arzon). Bu model band yoki yopiq bo'lsa, server o'zi zaxira modelga o'tadi.</span></div>
         <div class="field"><label for="ai-limit">Bir kishiga kunlik savollar</label><input id="ai-limit" type="number" min="1" max="10000" value="${ai.daily_limit}" ${owner ? '' : 'disabled'}></div>
       </div>
-      <label class="chip" style="align-self:flex-start;white-space:nowrap"><input type="checkbox" id="ai-on" ${ai.enabled ? 'checked' : ''} ${owner ? '' : 'disabled'}> UZARO AI yoqilgan</label>
+      <label class="chip self-start"><input type="checkbox" id="ai-on" ${ai.enabled ? 'checked' : ''} ${owner ? '' : 'disabled'}> UZARO AI yoqilgan</label>
       ${owner ? `<div class="toolbar"><button class="btn primary" type="submit">Saqlash</button>
         <button class="btn" type="button" id="ai-test" ${ai.key_set ? '' : 'disabled'}>Sinab ko'rish</button></div>` : '<p class="muted">Faqat Egasi o\'zgartira oladi.</p>'}
       <p id="ai-reply" class="muted"></p>

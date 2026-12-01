@@ -95,7 +95,7 @@ nav a[aria-current="page"] .count { background: #00000022; }
 .toolbar input { max-width: 340px; }
 
 /* dashboard */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 14px; }
 .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: grid; gap: 2px; }
 .kpi .label { color: var(--muted); font-size: 13px; font-weight: 600; }
 .kpi .value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -109,14 +109,14 @@ nav a[aria-current="page"] .count { background: #00000022; }
 .kpi.disk.warn .disk-bar { color: var(--warn); }
 .kpi.disk.bad .disk-bar { color: var(--bad); }
 .kpi.disk.bad .value { color: var(--bad); }
-.queues { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.queues { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
 .queue { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; text-decoration: none; color: inherit; }
 .queue:hover { border-color: var(--brand); }
 .queue span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 8px; vertical-align: 1px; }
 .queue b { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--warn); }
 .queue.zero span::before { background: var(--ok); }
 .queue.zero b { color: var(--muted); }
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; min-width: 0; }
 .card h3 { margin: 0 0 12px; font-size: 16px; }
 .chart svg { width: 100%; height: 170px; display: block; }
@@ -126,7 +126,7 @@ nav a[aria-current="page"] .count { background: #00000022; }
 .chart .grid { stroke: var(--line); }
 
 /* lists */
-.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; }
 .item { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
 .item .media { aspect-ratio: 16 / 9; background: var(--panel-2); display: grid; place-items: center; overflow: hidden; }
 .item .media img, .item .media video { width: 100%; height: 100%; object-fit: cover; }
@@ -158,7 +158,7 @@ tr.clickable:hover td { background: var(--panel-2); }
 .product img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--line); }
 .product .p-body { padding: 8px 10px; display: grid; gap: 4px; font-size: 13.5px; }
 .product.off { opacity: .55; }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
 .field { display: grid; gap: 6px; }
 .field small { color: var(--muted); }
 .keybox { font-family: var(--mono); background: var(--gold-soft); color: var(--ink); border-radius: 10px; padding: 12px; word-break: break-all; }
@@ -173,15 +173,7 @@ tr.clickable:hover td { background: var(--panel-2); }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 10px 18px; border-radius: 12px; z-index: 30; font-weight: 600; max-width: calc(100vw - 32px); }
 .toast.bad { background: var(--bad); color: #fff; }
 
-@media (max-width: 860px) {
-  .shell { grid-template-columns: 1fr; }
-  .side { position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 10; transform: translateX(-100%); transition: transform .2s; }
-  .side.open { transform: none; box-shadow: 0 0 0 100vmax #0007; }
-  .menu { display: inline-block; }
-  .top { padding: 12px 16px; }
-  .page { padding: 16px 16px 40px; }
-}
-@media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+/* Phone and tablet layout: admin_mobile.css */
 
 .queue.info span::before { background: var(--brand); }
 .queue.info b { color: var(--brand); }
