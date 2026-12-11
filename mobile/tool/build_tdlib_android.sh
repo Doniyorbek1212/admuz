@@ -3,11 +3,12 @@
 # android/app/src/main/jniLibs. The TDLib commit must match the td_api schema used by the
 # `tdlib_ex` Dart package pinned in pubspec.yaml (see TDLIB_COMMIT below).
 #
-# Requirements: bash, git, curl, java/jar/javadoc, perl, php, gperf, make, unzip.
+# Requirements: bash, git, curl, java/jar/javadoc, perl, php, gperf, make, unzip, and a host C++ compiler
+# (g++) with cmake for the source generation step.
 # Usage: tool/build_tdlib_android.sh [work_dir]
 set -euo pipefail
 
-TDLIB_COMMIT="c15d3f5a5"          # "Update version to 1.8.68." — matches tdlib_ex 0.44.0
+TDLIB_COMMIT="f10611ee1"          # "Update version to 1.8.71." — matches tdlib_ex 0.47.0
 OPENSSL_TAG="OpenSSL_1_1_1w"
 NDK_VERSION="23.2.8568313"
 MIN_API_LEVEL="24"

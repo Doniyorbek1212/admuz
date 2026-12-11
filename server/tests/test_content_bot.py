@@ -1,12 +1,16 @@
 """The admins' content bot: its own webhook, videos still go to Movies, songs go to Music."""
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.models import MovieTitle, MovieVideo, MusicTrack
+from app.models import AdminRole, AdminUser, MovieTitle, MovieVideo, MusicTrack
 from app.routers.content_bot import webhook_secret
+from app.security import new_secret, sha256_hex
 from app.services import movie_bot, music_bot, telegram_api
+from app.services.market_settings import parse_telegram_ids
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -77,6 +81,32 @@ def _last_prompt(calls) -> int:
 
 def _song(**fields) -> dict:
     return {"file_id": "SONG", "duration": 215, "file_size": 6_000_000, "mime_type": "audio/mpeg", **fields}
+
+
+async def test_owner_adds_an_uploader_from_the_admin_panel(client, bot, session_factory):
+    helper = 555_000_111
+    await _send(client, _message(user_id=helper, text="/start"))
+    assert bot[-1][1]["text"] == movie_bot.NOT_ALLOWED
+
+    key = new_secret()
+    async with session_factory() as db:
+        db.add(AdminUser(name=f"bot-{uuid.uuid4().hex[:6]}", key_hash=sha256_hex(key), role=AdminRole.OWNER))
+        await db.commit()
+    saved = await client.put("/v1/admin/settings", headers={"X-Admin-Key": key}, json={"content_bot_admins": f"123, {helper}"})
+    assert saved.status_code == 200 and saved.json()["content_bot_admins"] == f"123, {helper}"
+    assert (await client.put("/v1/admin/settings", headers={"X-Admin-Key": key}, json={"content_bot_admins": "12; drop"})).status_code == 422
+
+    await _send(client, _message(user_id=helper, text="/start"))
+    assert "Musiqa" in bot[-1][1]["text"]  # now the help text, not the refusal
+
+    # Removing them from the list takes the bot away again.
+    await client.put("/v1/admin/settings", headers={"X-Admin-Key": key}, json={"content_bot_admins": ""})
+    await _send(client, _message(user_id=helper, text="/start"))
+    assert bot[-1][1]["text"] == movie_bot.NOT_ALLOWED
+
+
+async def test_parse_telegram_ids_skips_junk():
+    assert parse_telegram_ids(" 12, 34  56,,x, -7, 0") == frozenset({12, 34, 56})
 
 
 async def test_wrong_secret_and_strangers_are_refused(client, bot):

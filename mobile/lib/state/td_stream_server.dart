@@ -8,6 +8,13 @@ import 'package:tdlib_ex/td_api.dart' as td;
 import '../core/tdlib/td_client.dart';
 import 'telegram.dart';
 
+/// Share (0..1) of [file] downloaded from its start: the light "loaded" stretch of a seek bar, as in Telegram.
+double downloadedShare(td.File file) {
+  if (file.local.isDownloadingCompleted) return 1;
+  final total = file.size != 0 ? file.size : file.expectedSize;
+  return total <= 0 ? 0 : (file.local.downloadedPrefixSize / total).clamp(0.0, 1.0);
+}
+
 /// Serves TDLib files to the video player over http://127.0.0.1 with HTTP Range support. Only the part the player
 /// asks for is downloaded (a window ahead of the read position), so a two-hour film starts in seconds and seeking
 /// jumps straight to the new position, as in Telegram's own apps.

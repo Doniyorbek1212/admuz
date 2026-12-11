@@ -159,6 +159,7 @@ td.FormattedText? captionOf(td.MessageContent content) => switch (content) {
       td.MessageAudio(:final caption) => caption,
       td.MessageAnimation(:final caption) => caption,
       td.MessageVoiceNote(:final caption) => caption,
+      td.MessageWidget(:final caption) => caption,
       _ => null,
     };
 
@@ -242,6 +243,8 @@ String? contentPreview(td.MessageContent content, Strings s) {
     case td.MessageRichMessage(:final message):
       final first = message.blocks.map(_richBlockText).firstWhere((t) => t.isNotEmpty, orElse: () => '');
       return '📰 $first';
+    case td.MessageWidget(:final caption):
+      return _withCaption('🧩', s.t('widget'), caption);
     default:
       return null;
   }
@@ -277,6 +280,8 @@ String? serviceMessageText(td.Message message, TelegramAccount account, Strings 
         : s.t('sys_autodelete_on', {'actor': actor}),
     td.MessageCustomServiceAction(:final text) => text,
     td.MessageGiftedPremium() => s.t('sys_gift'),
+    td.MessageBotInvite(:final inviterUserId) => s.t('sys_bot_invite', {'actor': account.userName(inviterUserId)}),
+    td.MessageUnpaidMessagesAllowedByLink() => s.t('sys_unpaid_by_link', {'actor': actor}),
     td.MessageChatHasProtectedContentDisableRequested(:final isExpired) =>
       s.t(isExpired ? 'sys_protect_request_expired' : 'sys_protect_request', {'actor': actor}),
     td.MessageChatHasProtectedContentToggled(:final requestMessageId, :final oldHasProtectedContent, :final newHasProtectedContent) =>
@@ -305,6 +310,8 @@ bool isServiceMessage(td.Message message) => switch (message.content) {
       td.MessageChatSetMessageAutoDeleteTime() ||
       td.MessageCustomServiceAction() ||
       td.MessageGiftedPremium() ||
+      td.MessageBotInvite() ||
+      td.MessageUnpaidMessagesAllowedByLink() ||
       td.MessageChatHasProtectedContentDisableRequested() ||
       td.MessageChatHasProtectedContentToggled() =>
         true,

@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -43,6 +45,20 @@ class MainApplication : Application() {
                         result.error("bad_args", "inputs and output are required", null)
                     } else {
                         VideoNoteTranscoder.cropSquare(this, inputs, output, size, result)
+                    }
+                }
+                // On-device speech-to-text: OGG/Opus voice note -> 16 kHz PCM16, off the main thread.
+                "decodeVoice" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.error("bad_args", "path is required", null)
+                    } else {
+                        Thread {
+                            val pcm = runCatching { VoiceDecoder.decode(path) }
+                            Handler(Looper.getMainLooper()).post {
+                                pcm.fold({ result.success(it) }, { result.error("decode_failed", it.message, null) })
+                            }
+                        }.start()
                     }
                 }
                 else -> result.notImplemented()

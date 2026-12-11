@@ -11,7 +11,7 @@ on:
 env:
   FLUTTER_VERSION: "3.47.7"
   # Keep in sync with TDLIB_COMMIT in mobile/tool/build_tdlib_*.sh and tdlib_ex in pubspec.yaml.
-  TDLIB_COMMIT: "c15d3f5a5"
+  TDLIB_COMMIT: "f10611ee1"
 
 defaults:
   run:

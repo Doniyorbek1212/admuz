@@ -205,6 +205,12 @@ class TelegramAccount {
   List<td.TextCompositionStyle> compositionStyles = const [];
   final compositionStylesRevision = ValueNotifier<int>(0);
 
+  /// Partial text of a running dictation (updateSpeechRecognitionInFile): recognition id and text so far.
+  final speechPartial = ValueNotifier<(int, String)?>(null);
+
+  /// Speech recognition without Premium: weekly count, attempts left, reset date (updateSpeechRecognitionTrial).
+  td.UpdateSpeechRecognitionTrial? speechTrial;
+
   /// Name and profile color palettes (updateAccentColors / updateProfileAccentColors).
   List<td.AccentColor> accentColors = const [];
   List<td.ProfileAccentColor> profileAccentColors = const [];
@@ -326,8 +332,20 @@ class TelegramAccount {
     return null;
   }
 
-  /// Chats of a list in display order (pinned first, then by TDLib's order).
+  final Map<String, (int, List<td.Chat>)> _chatListCache = {};
+
+  /// Chats of a list in display order (pinned first, then by TDLib's order). Cached per [chatListRevision]: every
+  /// tab (main, archive, folders, the five type tabs) asked for this on each update and re-sorted every known chat.
   List<td.Chat> chatList(td.ChatList list) {
+    final key = chatListKey(list);
+    final revision = chatListRevision.value;
+    if (_chatListCache[key] case (final at, final cached) when at == revision) return cached;
+    final sorted = List<td.Chat>.unmodifiable(_sortedChatList(list));
+    _chatListCache[key] = (revision, sorted);
+    return sorted;
+  }
+
+  List<td.Chat> _sortedChatList(td.ChatList list) {
     final result = <(td.Chat, td.ChatPosition)>[];
     for (final chat in chats.values) {
       final position = positionIn(chat, list);
@@ -548,6 +566,12 @@ class TelegramAccount {
         _updateChat(chatId, (c) => _patch(c, {'theme': theme?.toJson()}));
       case td.UpdateChatBusinessBotManageBar(:final chatId, :final businessBotManageBar):
         _updateChat(chatId, (c) => _patch(c, {'business_bot_manage_bar': businessBotManageBar?.toJson()}), affectsList: false);
+      case td.UpdateSpeechRecognitionInFile(:final recognitionId, :final partialText):
+        speechPartial.value = (recognitionId, partialText);
+      case final td.UpdateSpeechRecognitionTrial trial:
+        speechTrial = trial;
+      case td.UpdateChatTextCompositionParameters(:final chatId, :final textCompositionParameters):
+        _updateChat(chatId, (c) => _patch(c, {'text_composition_parameters': textCompositionParameters?.toJson()}), affectsList: false);
       case td.UpdateChatActionBar(:final chatId, :final actionBar):
         _updateChat(chatId, (c) => _patch(c, {'action_bar': actionBar?.toJson()}), affectsList: false);
       case td.UpdateEmojiChatThemes(:final chatThemes):

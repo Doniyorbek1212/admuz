@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/formatters.dart';
 import '../../core/media_saver.dart';
 import '../../core/theme.dart';
+import '../../core/video_focus.dart';
 import '../../l10n/strings.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
@@ -119,6 +120,7 @@ class _VideoPlayerScreenState extends ConsumerState<_VideoPlayerScreen> {
 
   @override
   void dispose() {
+    VideoFocus.detach(_controller);
     _controller?.dispose();
     super.dispose();
   }
@@ -134,6 +136,7 @@ class _VideoPlayerScreenState extends ConsumerState<_VideoPlayerScreen> {
         await controller.dispose();
         return;
       }
+      VideoFocus.attach(controller);
       setState(() => _controller = controller);
       unawaited(controller.play());
     } on Object catch (error) {

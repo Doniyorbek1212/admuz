@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 
@@ -9,6 +10,23 @@ import '../../widgets/common.dart';
 import '../settings/privacy_screen.dart';
 import 'story_archive.dart';
 import 'story_extras.dart' show editStoryCover;
+
+/// Picks an audio file to attach to a story; Telegram plays up to its first 60 seconds.
+Future<td.InputAudio?> pickStoryMusic(BuildContext context) async {
+  final picked = await FilePicker.pickFiles(type: FileType.audio);
+  final file = picked.singleOrNull;
+  final path = file?.path;
+  if (file == null || path == null) return null;
+  final name = file.name;
+  final dot = name.lastIndexOf('.');
+  return td.InputAudio(
+    audio: td.InputFileLocal(path: path),
+    albumCoverThumbnail: null,
+    duration: 0,
+    title: dot > 0 ? name.substring(0, dot) : name,
+    performer: '',
+  );
+}
 
 /// Story "⋮" menu. Returns true when the story was deleted and the viewer should move on.
 Future<bool> showStoryMenu(BuildContext context, TelegramAccount account, td.Story story) async {
@@ -27,6 +45,8 @@ Future<bool> showStoryMenu(BuildContext context, TelegramAccount account, td.Sto
               if (story.canGetStatistics) (Icons.insights_rounded, 'statistics', 'stats'),
               if (story.canBeEdited) (Icons.edit_rounded, 'story_edit_caption', 'caption'),
               if (story.canBeEdited && story.content is td.StoryContentVideo) (Icons.image_outlined, 'story_cover', 'cover'),
+              if (story.canBeEdited) (Icons.music_note_outlined, story.music == null ? 'story_music_add' : 'story_music_change', 'music'),
+              if (story.canBeEdited && story.music != null) (Icons.music_off_outlined, 'story_music_remove', 'music_off'),
               if (story.canSetPrivacySettings) (Icons.lock_outline_rounded, 'story_privacy', 'privacy'),
               if (story.canToggleIsPostedToChatPage)
                 (story.isPostedToChatPage ? Icons.bookmark_remove_outlined : Icons.bookmark_add_outlined,
@@ -52,6 +72,14 @@ Future<bool> showStoryMenu(BuildContext context, TelegramAccount account, td.Sto
       await showStoryViewers(context, account, story);
     case 'cover':
       await editStoryCover(context, account, story);
+    case 'music' || 'music_off':
+      final music = action == 'music' ? await pickStoryMusic(context) : null;
+      if (action == 'music' && music == null || !context.mounted) return false;
+      final done = await guard(context, () async {
+        await account.send<td.Ok>(td.EditStoryMusic(storyPosterChatId: story.posterChatId, storyId: story.id, music: music));
+        return true;
+      });
+      if (done == true && context.mounted) showToast(context, s.t('done'));
     case 'stats':
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StoryStatisticsScreen(story: story)));
     case 'caption':

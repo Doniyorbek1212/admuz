@@ -17,6 +17,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/file_guard.dart';
 import '../../core/link_safety.dart';
 import '../../core/formatters.dart';
+import '../../core/offline_speech.dart';
 import '../../core/tdlib/td_client.dart';
 import '../../core/live_location.dart';
 import '../../core/time_capsule.dart';
@@ -33,7 +34,9 @@ import '../../widgets/custom_emoji.dart';
 import '../../widgets/map_thumbnail.dart';
 import '../home/home_screen.dart';
 import '../search/search_screen.dart';
-import '../settings/misc_extras.dart' show SpeechRatingRow;
+import 'dictation.dart' show ensureSpeechModel;
+import '../settings/misc_extras.dart' show RecognizedSpeechText, SpeechRatingRow;
+import 'widget_message.dart';
 import '../settings/gifts_extras.dart' show GiftPurchaseOfferCard;
 import '../settings/stars_extras.dart' show GiveawayCard;
 import 'payments.dart' show showBankCardInfo;
@@ -365,6 +368,7 @@ class MessageMedia extends ConsumerWidget {
       final td.MessageGroupCall call => GroupCallMessageView(message: message, call: call),
       td.MessageCall(:final isVideo, :final duration) => _CallView(isVideo: isVideo, duration: duration, outgoing: message.isOutgoing),
       td.MessageInvoice() => InvoiceView(message: message),
+      final td.MessageWidget content => BotWidgetView(message: message, widget: content, maxWidth: maxWidth),
       td.MessageAnimatedEmoji(:final animatedEmoji) when animatedEmoji.sticker != null => _AnimatedEmojiView(message: message, sticker: animatedEmoji.sticker!),
       td.MessageUnsupported() => _UnsupportedView(message: message),
       td.MessageAnimatedEmoji(:final emoji) || td.MessageDice(:final emoji) =>
@@ -1137,6 +1141,7 @@ class VoiceNoteView extends ConsumerWidget {
     final samples = decodeWaveform(voiceNote.waveform);
     final playback = Playback.instance;
     final recognition = voiceNote.speechRecognitionResult;
+    final local = ref.watch(_localTranscriptsProvider.select((all) => all[voiceNote.voice.remote.uniqueId]));
     final title = context.t('voice_message');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1222,9 +1227,9 @@ class VoiceNoteView extends ConsumerWidget {
                       tooltip: context.t('speech_to_text'),
                       visualDensity: VisualDensity.compact,
                       icon: Icon(Icons.text_fields_rounded, color: primary, size: 20),
-                      onPressed: recognition is td.SpeechRecognitionResultText
+                      onPressed: recognition is td.SpeechRecognitionResultText || local != null
                           ? null
-                          : () => guard(context, () => account.recognizeSpeech(message)),
+                          : () => _transcribe(context, account),
                     ),
                   ],
                 );
@@ -1232,8 +1237,15 @@ class VoiceNoteView extends ConsumerWidget {
             );
           },
         ),
-        if (recognition is td.SpeechRecognitionResultText) ...[
-          Padding(padding: const EdgeInsets.only(top: 6), child: Text(recognition.text)),
+        if (local != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: local.isEmpty
+                ? Text('${context.t('dictation_recognizing')}…', style: TextStyle(color: Theme.of(context).hintColor))
+                : RecognizedSpeechText(message: message, text: local),
+          )
+        else if (recognition is td.SpeechRecognitionResultText) ...[
+          Padding(padding: const EdgeInsets.only(top: 6), child: RecognizedSpeechText(message: message, text: recognition.text)),
           SpeechRatingRow(message: message),
         ]
         else if (recognition is td.SpeechRecognitionResultPending)
@@ -1244,11 +1256,77 @@ class VoiceNoteView extends ConsumerWidget {
         else if (recognition is td.SpeechRecognitionResultError)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(errorTextFromCode(context, recognition.error.message), style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
+            child: Text(
+              speechTrialText(context, account, recognition.error.message, voiceNote.duration) ?? errorTextFromCode(context, recognition.error.message),
+              style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+            ),
           ),
       ],
     );
   }
+
+  Future<void> _transcribe(BuildContext context, TelegramAccount account) async {
+    final trial = account.speechTrial;
+    final offline = account.me?.isPremium != true && OfflineSpeech.canTranscribeFiles;
+    // No free Telegram attempts left: go straight to the on-device model instead of a "Premium required" error.
+    if (offline && trial != null && trial.leftCount == 0) return _transcribeOnDevice(context, account);
+    try {
+      await account.recognizeSpeech(message);
+    } on TdException catch (error) {
+      if (!context.mounted) return;
+      if (offline && error.message.contains('PREMIUM_ACCOUNT_REQUIRED')) return _transcribeOnDevice(context, account);
+      final text = speechTrialText(context, account, error.message, voiceNote.duration);
+      text != null ? showToast(context, text) : showError(context, error);
+    }
+  }
+
+  /// Transcribes on the phone; the audio is never uploaded. Empty text while running, removed on failure.
+  Future<void> _transcribeOnDevice(BuildContext context, TelegramAccount account) async {
+    final key = voiceNote.voice.remote.uniqueId;
+    if (!await ensureSpeechModel(context) || !context.mounted) return;
+    final store = ProviderScope.containerOf(context, listen: false).read(_localTranscriptsProvider.notifier);
+    store.put(key, '');
+    String? text;
+    try {
+      final path = await account.downloadFile(voiceNote.voice.id, priority: 32);
+      if (path != null) text = await OfflineSpeech.transcribeFile(path);
+    } on Exception catch (error) {
+      debugPrint('on-device transcription failed: $error');
+    }
+    if (text == null || text.isEmpty) {
+      store.drop(key);
+      if (context.mounted) showToast(context, context.t(text == null ? 'speech_offline_failed' : 'speech_empty'));
+    } else {
+      store.put(key, text);
+    }
+  }
+
+}
+
+/// On-device transcripts by voice file unique id, kept for the session ('' while recognizing).
+final _localTranscriptsProvider = NotifierProvider<_LocalTranscripts, Map<String, String>>(_LocalTranscripts.new);
+
+class _LocalTranscripts extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() => const {};
+
+  void put(String key, String text) => state = {...state, key: text};
+  void drop(String key) => state = {...state}..remove(key);
+}
+
+/// Free accounts get a weekly speech-recognition trial (as in Telegram): when it runs out,
+/// say how many it gives and when it renews instead of a bare "Premium required".
+String? speechTrialText(BuildContext context, TelegramAccount account, String error, int duration) {
+  if (!error.contains('PREMIUM_ACCOUNT_REQUIRED')) return null;
+  final trial = account.speechTrial;
+  if (trial == null || trial.weeklyCount == 0) return null;
+  final s = Strings.of(context);
+  final maxDuration = trial.maxMediaDuration;
+  if (maxDuration > 0 && duration > maxDuration) return s.t('speech_trial_too_long', {'n': '${(maxDuration / 60).ceil()}'});
+  final weekly = trial.weeklyCount;
+  final until = trial.nextResetDate;
+  if (until <= 0) return s.t('speech_trial_used', {'n': '$weekly'});
+  return s.t('speech_trial_used_until', {'n': '$weekly', 'date': '${formatDayHeader(until, s)} ${formatTime(until, s.locale)}'});
 }
 
 /// Music plays in-app through the shared [Playback] player, like Telegram, instead of opening an external app.

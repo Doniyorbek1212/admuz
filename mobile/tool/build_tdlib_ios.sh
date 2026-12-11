@@ -6,7 +6,7 @@
 # Usage: tool/build_tdlib_ios.sh [work_dir]
 set -euo pipefail
 
-TDLIB_COMMIT="c15d3f5a5"   # 1.8.68 — must match the tdlib_ex version in pubspec.yaml
+TDLIB_COMMIT="f10611ee1"   # 1.8.71 — must match the tdlib_ex version in pubspec.yaml
 MIN_IOS="15.0"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -96,7 +96,7 @@ for slice in iOS iOS-simulator; do
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>tdjson</string>
   <key>CFBundlePackageType</key><string>FMWK</string>
-  <key>CFBundleShortVersionString</key><string>1.8.68</string>
+  <key>CFBundleShortVersionString</key><string>1.8.71</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>MinimumOSVersion</key><string>${MIN_IOS}</string>
 </dict>

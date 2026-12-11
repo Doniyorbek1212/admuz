@@ -1,9 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 
 import '../../core/formatters.dart';
@@ -265,43 +263,6 @@ Future<void> pickMainProfileTab(BuildContext context, TelegramAccount account, t
 
 /// Label key of a profile tab, for showing the current choice.
 String? profileTabLabel(td.ProfileTab? tab) => profileTabs.where((e) => e.$2.runtimeType == tab.runtimeType).firstOrNull?.$1;
-
-/// Copies or shares a link to the user's profile (a temporary one when there is no username).
-Future<void> shareMyProfileLink(BuildContext context, TelegramAccount account) async {
-  final link = await guard(context, () => account.send<td.UserLink>(const td.GetUserLink()));
-  if (link == null || !context.mounted) return;
-  final s = context.s;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(s.t('profile_link')),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SelectableText(link.url),
-        if (link.expiresIn > 0) ...[
-          const SizedBox(height: 8),
-          Text(s.t('profile_link_expires', {'time': formatDuration(Duration(seconds: link.expiresIn))}), style: TextStyle(color: Theme.of(context).hintColor)),
-        ],
-      ]),
-      actions: [
-        TextButton(
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: link.url));
-            Navigator.pop(context);
-            showToast(context, s.t('copied'));
-          },
-          child: Text(s.t('copy')),
-        ),
-        TextButton(
-          onPressed: () {
-            Navigator.pop(context);
-            SharePlus.instance.share(ShareParams(text: link.url));
-          },
-          child: Text(s.t('share')),
-        ),
-      ],
-    ),
-  );
-}
 
 /// Why [username] can't be used for [chatId] (0 for a chat being created, my id for myself); null when it is free.
 Future<String?> usernameProblem(TelegramAccount account, int chatId, String username, Strings s) async {

@@ -50,7 +50,8 @@ td.ThemeParameters themeParametersOf(BuildContext context) {
   );
 }
 
-Map<String, String> _themeJson(td.ThemeParameters t) => {
+/// Theme colors under the Mini App / widget names (`bg_color`, `text_color`, …) as `#rrggbb`.
+Map<String, String> miniAppThemeJson(td.ThemeParameters t) => {
       'bg_color': _hex(t.backgroundColor),
       'secondary_bg_color': _hex(t.secondaryBackgroundColor),
       'header_bg_color': _hex(t.headerBackgroundColor),
@@ -283,7 +284,7 @@ class _WebAppScreenState extends ConsumerState<WebAppScreen> {
       case 'web_app_request_theme':
         final theme = themeParametersOf(context);
         // TDLib writes the same JSON official apps send; the local map is the fallback.
-        Object params = _themeJson(theme);
+        Object params = miniAppThemeJson(theme);
         try {
           params = jsonDecode((await account.send<td.Text>(td.GetThemeParametersJsonString(theme: theme))).text) as Object;
         } on TdException catch (error) {

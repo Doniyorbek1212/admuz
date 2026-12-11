@@ -11,10 +11,10 @@ import '../../state/providers.dart';
 import '../../state/telegram.dart';
 import '../../widgets/common.dart';
 import '../chat/composer_panels.dart' show StickerThumb;
-import '../chat/payments.dart' show formatInvoiceAmount;
+import '../chat/payments.dart' show ensureTemporaryPassword, formatInvoiceAmount;
 import '../contacts/contacts_screen.dart' show ContactsScreen;
 import '../profile/statistics_screen.dart' show StatGraphCard;
-import 'privacy_screen.dart' show promptText;
+import 'privacy_screen.dart' show pickOption, promptText;
 
 String _starText(td.StarAmount amount) => '${amount.starCount}${amount.nanostarCount != 0 ? '.${(amount.nanostarCount.abs() / 1e7).round()}' : ''} ⭐';
 
@@ -88,7 +88,20 @@ class _RevenueScreenState extends ConsumerState<RevenueScreen> {
     if (url != null) await launchUrl(Uri.parse(url.url), mode: LaunchMode.externalApplication);
   }
 
+  /// Grams go to Fragment, or straight to the user's Telegram TON wallet (created by Telegram if missing).
   Future<void> _withdrawGrams() async {
+    final s = context.s;
+    final target = await pickOption<String>(context, s.t('revenue_withdraw'), {'wallet': s.t('withdraw_to_wallet'), 'fragment': 'Fragment'}, null);
+    if (target == null || !mounted) return;
+    if (target == 'wallet') {
+      if (!await ensureTemporaryPassword(context, _account, title: s.t('revenue_withdraw')) || !mounted) return;
+      final done = await guard(context, () async {
+        await _account.send<td.Ok>(const td.WithdrawGrams());
+        return true;
+      });
+      if (done == true && mounted) showToast(context, s.t('withdraw_to_wallet_done'));
+      return;
+    }
     final password = await _password();
     if (password == null || password.isEmpty || !mounted) return;
     final url = await guard(context, () => _account.send<td.HttpUrl>(td.GetGramWithdrawalUrl(password: password)));

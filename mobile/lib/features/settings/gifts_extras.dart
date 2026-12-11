@@ -12,9 +12,9 @@ import '../../state/providers.dart';
 import '../../state/telegram.dart';
 import '../../widgets/common.dart';
 import '../chat/composer_panels.dart' show StickerThumb;
-import '../chat/payments.dart' show formatInvoiceAmount;
+import '../chat/payments.dart' show ensureTemporaryPassword, formatInvoiceAmount;
 import '../contacts/contacts_screen.dart';
-import 'privacy_screen.dart' show promptText;
+import 'privacy_screen.dart' show pickOption, promptText;
 
 td.MessageSender _me(TelegramAccount account) => td.MessageSenderUser(userId: account.myId);
 
@@ -62,8 +62,14 @@ Future<void> giftMoreActions(BuildContext context, TelegramAccount account, td.R
             title: Text(s.t('gift_drop_details', {'n': '${gift.dropOriginalDetailsStarCount}'})),
             onTap: () => Navigator.pop(context, 'drop'),
           ),
-        if (upgraded != null && gift.exportDate != 0 && gift.exportDate <= now)
+        if (upgraded != null && gift.mintDate != 0 && gift.mintDate <= now)
           ListTile(leading: const Icon(Icons.account_balance_wallet_outlined), title: Text(s.t('gift_export_nft')), onTap: () => Navigator.pop(context, 'export')),
+        if (gift.canBeDeleted)
+          ListTile(
+            leading: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
+            title: Text(s.t('gift_delete'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            onTap: () => Navigator.pop(context, 'delete'),
+          ),
         if (gift.gift case td.SentGiftRegular(:final gift) when gift.upgradeVariantCount > 0)
           ListTile(leading: const Icon(Icons.auto_awesome_outlined), title: Text(s.t('gift_craft')), onTap: () => Navigator.pop(context, 'craft:${gift.id}')),
       ]),
@@ -81,10 +87,31 @@ Future<void> giftMoreActions(BuildContext context, TelegramAccount account, td.R
         await guard(context, () => account.send<td.Ok>(td.DropGiftOriginalDetails(receivedGiftId: gift.receivedGiftId, starCount: gift.dropOriginalDetailsStarCount)));
       }
     case 'export':
-      final password = await promptText(context, title: s.t('gift_export_nft'), label: s.t('password'), obscure: true);
-      if (password == null || password.isEmpty || !context.mounted) return;
-      final url = await guard(context, () => account.send<td.HttpUrl>(td.GetUpgradedGiftWithdrawalUrl(receivedGiftId: gift.receivedGiftId, password: password)));
-      if (url != null) await launchUrl(Uri.parse(url.url), mode: LaunchMode.externalApplication);
+      // Minting is irreversible: straight to the Telegram TON wallet (kept on the profile or not), or via Fragment.
+      final target = await pickOption<String>(context, s.t('gift_export_nft'), {
+        'wallet_keep': s.t('gift_mint_wallet_keep'),
+        'wallet': s.t('gift_mint_wallet'),
+        'fragment': 'Fragment',
+      }, null);
+      if (target == null || !context.mounted) return;
+      final ok = await confirm(context, title: s.t('gift_export_nft'), message: s.t('gift_mint_irreversible'), destructive: true);
+      if (!ok || !context.mounted) return;
+      if (!await ensureTemporaryPassword(context, account, title: s.t('gift_export_nft')) || !context.mounted) return;
+      if (target == 'fragment') {
+        final url = await guard(context, () => account.send<td.HttpUrl>(td.GetGiftMintingUrl(receivedGiftId: gift.receivedGiftId)));
+        if (url != null) await launchUrl(Uri.parse(url.url), mode: LaunchMode.externalApplication);
+        return;
+      }
+      final done = await guard(context, () async {
+        await account.send<td.Ok>(td.MintGift(receivedGiftId: gift.receivedGiftId, keepOnProfile: target == 'wallet_keep'));
+        return true;
+      });
+      if (done == true && context.mounted) showToast(context, s.t('gift_minted'));
+    case 'delete':
+      final ok = await confirm(context, title: s.t('gift_delete'), message: s.t('gift_delete_hint'), destructive: true);
+      if (ok && context.mounted) {
+        await guard(context, () => account.send<td.Ok>(td.DeleteGift(businessConnectionId: '', receivedGiftId: gift.receivedGiftId)));
+      }
     default:
       if (action.startsWith('craft:')) {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GiftCraftScreen(regularGiftId: int.parse(action.substring(6)))));
@@ -494,6 +521,8 @@ class _GiftResaleScreenState extends ConsumerState<GiftResaleScreen> {
         order: const td.GiftForResaleOrderPrice(),
         forCrafting: false,
         forStars: true,
+        forGrams: false,
+        forFragment: false,
         attributes: const [],
         offset: '',
         limit: 50,

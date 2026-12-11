@@ -3,7 +3,8 @@ into the public movies channel and lists it in the app's Movies section. On the 
 (services/music_bot.py) the same way.
 
 Nothing is downloaded: copyMessage reuses Telegram's own file, so any size Telegram accepts works and the server disk
-is never touched. Only Telegram ids in settings.movies_bot_admins may use it. Each video gets its own draft in Redis,
+is never touched. Only Telegram ids in settings.movies_bot_admins, or added by the owner in the admin panel
+(MarketSettings.content_bot_admins), may use it. Each video gets its own draft in Redis,
 keyed by a short id carried in the buttons, so several videos (a season forwarded at once) can be described side by side.
 """
 
@@ -25,6 +26,7 @@ from app.models import MovieKind, MovieTitle, MovieVideo, VideoStatus
 from app.services import music_bot
 from app.services import telegram_api as tg
 from app.services.audit import audit
+from app.services.market_settings import load_market_settings, parse_telegram_ids
 from app.services.movies import episode_label
 from app.uploads import save_public_image_bytes
 
@@ -81,6 +83,13 @@ def wants(update: dict[str, Any]) -> bool:
         return False
     text = str(message.get("text") or "").strip()
     return not text.startswith("/") or text == "/start"
+
+
+async def is_uploader(db: AsyncSession, user_id: int) -> bool:
+    """An admin of the bot: the environment's list, or one the owner added in the admin panel (content_bot_admins)."""
+    if user_id in get_settings().movies_bot_admins:
+        return True
+    return user_id in parse_telegram_ids((await load_market_settings(db)).content_bot_admins)
 
 
 async def _api(method: str, **params: Any) -> Any:
@@ -170,7 +179,7 @@ async def _message(db: AsyncSession, message: dict[str, Any]) -> None:
     user_id = sender.get("id")
     if not isinstance(user_id, int) or sender.get("is_bot") or chat.get("type") != "private":
         return
-    if user_id not in get_settings().movies_bot_admins:
+    if not await is_uploader(db, user_id):
         return await _say(user_id, NOT_ALLOWED)
     music = bool(get_settings().content_bot_token)  # songs only on the dedicated bot, the gifts bot stays movies-only
     if isinstance(video := message.get("video"), dict):
@@ -219,7 +228,7 @@ async def _new_draft(user_id: int, message: dict[str, Any], video: dict[str, Any
 async def _callback(db: AsyncSession, query: dict[str, Any]) -> None:
     user_id = (query.get("from") or {}).get("id")
     alert = NOT_ALLOWED
-    if isinstance(user_id, int) and user_id in get_settings().movies_bot_admins:
+    if isinstance(user_id, int) and await is_uploader(db, user_id):
         alert = await _route(db, user_id, str(query.get("data") or ""))
     await _api("answerCallbackQuery", callback_query_id=query.get("id"), text=alert, show_alert=bool(alert))
 

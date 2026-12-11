@@ -473,7 +473,7 @@ extension ChatActions on TelegramAccount {
     }
   }
 
-  // ------------------------------------------------------------------ Telegram AI (TDLib 1.8.68)
+  // ------------------------------------------------------------------ Telegram AI (TDLib 1.8.71)
 
   Future<String> translate(String text, String toLanguage) async =>
       (await send<td.FormattedText>(td.TranslateText(text: plainText(text), toLanguageCode: toLanguage, tone: ''))).text;
@@ -502,7 +502,27 @@ extension ChatActions on TelegramAccount {
 
   Future<void> recognizeSpeech(td.Message message) =>
       send<td.Ok>(td.RecognizeSpeech(chatId: message.chatId, messageId: message.id));
+
+  /// Cleans up a speech-to-text result: fixes recognition errors and adds punctuation.
+  Future<String> fixRecognizedText(String text) async =>
+      (await send<td.FormattedText>(td.FixRecognizedTextWithAi(text: plainText(text)))).text;
+
+  /// Runs a chat's default AI composition (Telegram's live translation) over a text before it is sent.
+  Future<String> applyComposition(String text, td.TextCompositionParameters parameters) async {
+    final fixed = parameters.fixText ? await fixWithAi(text) : text;
+    final p = parameters;
+    if (p.translateToLanguageCode.isEmpty && p.styleName.isEmpty && !p.addEmojis) return fixed;
+    return composeWithAi(fixed, styleName: p.styleName, translateTo: p.translateToLanguageCode, addEmojis: p.addEmojis);
+  }
+
+  /// Sets or, with null, removes the AI composition applied to every message the user sends in a chat.
+  Future<void> setChatComposition(int chatId, td.TextCompositionParameters? parameters) =>
+      send<td.Ok>(td.SetChatTextCompositionParameters(chatId: chatId, textCompositionParameters: parameters));
 }
+
+/// True when the parameters change outgoing text at all.
+bool compositionActive(td.TextCompositionParameters? p) =>
+    p != null && (p.fixText || p.addEmojis || p.translateToLanguageCode.isNotEmpty || p.styleName.isNotEmpty);
 
 /// Bot interactions: inline/reply keyboard buttons, Mini Apps and Telegram Stars payments.
 extension BotActions on TelegramAccount {
@@ -570,10 +590,13 @@ td.WebAppOpenParameters webAppParameters(td.ThemeParameters theme) =>
     td.WebAppOpenParameters(theme: theme, applicationName: 'UZARO', mode: const td.WebAppOpenModeFullSize());
 
 extension ForumActions on TelegramAccount {
-  Future<td.ForumTopics> forumTopics(int chatId, {int offsetDate = 0, int offsetMessageId = 0, int offsetTopicId = 0, String query = ''}) =>
+  Future<td.ForumTopics> forumTopics(int chatId, {int offsetDate = 0, int offsetMessageId = 0, int offsetTopicId = 0, String query = '', int iconCustomEmojiId = 0}) =>
       send<td.ForumTopics>(td.GetForumTopics(
         chatId: chatId,
         query: query,
+        iconCustomEmojiId: iconCustomEmojiId,
+        excludeOpen: false,
+        excludeClosed: false,
         offsetDate: offsetDate,
         offsetMessageId: offsetMessageId,
         offsetForumTopicId: offsetTopicId,
@@ -1113,7 +1136,8 @@ extension LiveActions on TelegramAccount {
   Future<td.CanPostStoryResult> canPostStory({int? chatId}) => send<td.CanPostStoryResult>(td.CanPostStory(chatId: chatId ?? myId));
 
   /// Posts a photo or video story to the user's own profile for [activeSeconds] (6/12/24/48 h).
-  Future<td.Story> postStory(String path, {required bool isVideo, String caption = '', bool contactsOnly = false, int activeSeconds = 86400, int? chatId}) =>
+  Future<td.Story> postStory(String path,
+          {required bool isVideo, String caption = '', bool contactsOnly = false, int activeSeconds = 86400, int? chatId, td.InputAudio? music}) =>
       send<td.Story>(td.PostStory(
         chatId: chatId ?? myId,
         content: isVideo
@@ -1127,6 +1151,7 @@ extension LiveActions on TelegramAccount {
             : td.InputStoryContentPhoto(photo: td.InputFileLocal(path: path), addedStickerFileIds: const []),
         areas: null,
         caption: formattedText(caption),
+        music: music,
         privacySettings: contactsOnly
             ? const td.StoryPrivacySettingsContacts(exceptUserIds: [])
             : const td.StoryPrivacySettingsEveryone(exceptUserIds: []),

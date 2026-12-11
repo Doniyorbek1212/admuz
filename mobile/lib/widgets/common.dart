@@ -37,6 +37,8 @@ String initialsOf(String name) {
   return (first + second).toUpperCase();
 }
 
+final _miniBytes = Expando<Uint8List>('minithumbnail bytes');
+
 /// Shows a TDLib file as an image once downloaded, with the inline minithumbnail as placeholder.
 class TdImage extends ConsumerWidget {
   const TdImage({
@@ -62,13 +64,15 @@ class TdImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final current = (download ? ref.watch(fileProvider(file.id)).value : ref.watch(fileStateProvider(file.id)).value) ?? file;
+    final mini = minithumbnail;
     // The 40px inline preview is blurred so it reads as a soft preview, not as pixels.
-    final fallback = minithumbnail != null
+    final fallback = mini != null
         ? ClipRect(
             child: ImageFiltered(
               imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10, tileMode: TileMode.clamp),
               child: Image.memory(
-                base64Decode(minithumbnail!.data),
+                // Decoded once per thumbnail: fresh bytes each build made Flutter decode the image again every frame.
+                _miniBytes[mini] ??= base64Decode(mini.data),
                 fit: fit,
                 width: width,
                 height: height,
@@ -79,11 +83,15 @@ class TdImage extends ConsumerWidget {
           )
         : (placeholder ?? SizedBox(width: width, height: height));
     if (!current.local.isDownloadingCompleted || current.local.path.isEmpty) return fallback;
+    final w = width;
+    final h = height;
     return Image.file(
       File(current.local.path),
       fit: fit,
       width: width,
       height: height,
+      // A known box (avatars, cells) decodes at its own pixel size, not the photo's: far less memory on cheap phones.
+      cacheWidth: w != null && h != null && w.isFinite && h.isFinite ? (max(w, h) * MediaQuery.devicePixelRatioOf(context)).round() : null,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => fallback,
     );

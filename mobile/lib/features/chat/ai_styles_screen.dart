@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 
 import '../../l10n/strings.dart';
+import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../../state/telegram.dart';
 import '../../widgets/common.dart';
+import '../settings/language_screen.dart' show translationLanguages;
 import '../settings/privacy_screen.dart' show promptText;
 
 /// Telegram's AI writing styles ("tones"): the user's list, own styles to create/edit, and styles found by name.
@@ -167,6 +169,85 @@ class _StyleDialogState extends State<_StyleDialog> {
             final prompt = _prompt.text.trim();
             if (title.isEmpty || prompt.isEmpty) return;
             Navigator.pop(context, (title, prompt));
+          },
+          child: Text(s.t('save')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Telegram's live translation: AI settings applied to every message the user sends in one chat.
+/// Returns after the user saves or turns them off; TDLib reports the change with updateChatTextCompositionParameters.
+Future<void> editChatAiDefaults(BuildContext context, TelegramAccount account, int chatId) async {
+  final current = account.chats[chatId]?.textCompositionParameters;
+  final result = await showDialog<(td.TextCompositionParameters?,)>(
+    context: context,
+    builder: (_) => _ChatAiDialog(initial: current, styles: account.compositionStyles),
+  );
+  if (result == null || !context.mounted) return;
+  await guard(context, () => account.setChatComposition(chatId, result.$1));
+}
+
+class _ChatAiDialog extends StatefulWidget {
+  const _ChatAiDialog({required this.initial, required this.styles});
+
+  final td.TextCompositionParameters? initial;
+  final List<td.TextCompositionStyle> styles;
+
+  @override
+  State<_ChatAiDialog> createState() => _ChatAiDialogState();
+}
+
+class _ChatAiDialogState extends State<_ChatAiDialog> {
+  late String _language = widget.initial?.translateToLanguageCode ?? '';
+  late String _style = widget.initial?.styleName ?? '';
+  late bool _fix = widget.initial?.fixText ?? false;
+  late bool _emoji = widget.initial?.addEmojis ?? false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final styles = {for (final style in widget.styles) style.name: style.title};
+    // A style removed from the user's list can still be the chat default; keep it selectable.
+    if (_style.isNotEmpty) styles.putIfAbsent(_style, () => _style);
+    final languages = {...translationLanguages};
+    if (_language.isNotEmpty) languages.putIfAbsent(_language, () => _language);
+    return AlertDialog(
+      title: Text(s.t('ai_chat_defaults')),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.t('ai_chat_defaults_hint'), style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13)),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _language,
+            decoration: InputDecoration(labelText: s.t('ai_translate_language')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(s.t('none'))),
+              for (final e in languages.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() => _language = v ?? ''),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: _style,
+            decoration: InputDecoration(labelText: s.t('ai_style')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(s.t('none'))),
+              for (final e in styles.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() => _style = v ?? ''),
+          ),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(s.t('ai_fix')), value: _fix, onChanged: (v) => setState(() => _fix = v)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(s.t('ai_add_emoji')), value: _emoji, onChanged: (v) => setState(() => _emoji = v)),
+        ]),
+      ),
+      actions: [
+        if (compositionActive(widget.initial)) TextButton(onPressed: () => Navigator.pop(context, (null,)), child: Text(s.t('off'))),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.t('cancel'))),
+        FilledButton(
+          onPressed: () {
+            final p = td.TextCompositionParameters(translateToLanguageCode: _language, styleName: _style, addEmojis: _emoji, fixText: _fix);
+            Navigator.pop(context, (compositionActive(p) ? p : null,));
           },
           child: Text(s.t('save')),
         ),

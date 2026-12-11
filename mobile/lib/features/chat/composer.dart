@@ -41,6 +41,7 @@ import '../settings/business_settings.dart';
 import 'composer_panels.dart';
 import 'composer_suggestions.dart';
 import 'contact_picker.dart';
+import 'dictation.dart';
 import 'file_sheet.dart';
 import 'location_picker.dart';
 import 'message_content.dart' show replyThumb, withoutMediaEmoji;
@@ -607,6 +608,15 @@ class ComposerState extends ConsumerState<Composer> {
       widget.onCancelEdit();
       return;
     }
+    // Live translation: the chat's AI defaults rewrite the text before it leaves; on failure the text stays in the field.
+    final composition = account.chats[widget.chat.id]?.textCompositionParameters;
+    var outgoing = text;
+    if (composition != null && compositionActive(composition)) {
+      final composed = await guard(context, () => account.applyComposition(text, composition));
+      if (composed == null || composed.trim().isEmpty || !mounted) return;
+      outgoing = composed.trim();
+    }
+    if (!mounted) return;
     final disablePreview = _previewClosed;
     final capsule = capsuleUntil == null ? null : (until: capsuleUntil, label: context.s.t('time_capsule'));
     _controller.clear();
@@ -614,8 +624,8 @@ class ComposerState extends ConsumerState<Composer> {
     widget.onCancelReply();
     widget.onSent();
     // Telegram limits a message to 4096 characters; split longer texts.
-    for (var start = 0; start < text.length; start += 4096) {
-      final part = text.substring(start, min(text.length, start + 4096));
+    for (var start = 0; start < outgoing.length; start += 4096) {
+      final part = outgoing.substring(start, min(outgoing.length, start + 4096));
       final sent = await guard(
         context,
         () => account.sendText(
@@ -1248,10 +1258,29 @@ class ComposerState extends ConsumerState<Composer> {
 
   Future<void> _aiTools() async {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
     final account = ref.read(accountProvider);
     final s = context.s;
+    // With nothing typed: voice typing and the chat's live-translation settings.
+    if (text.isEmpty) {
+      final pick = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(leading: const Icon(Icons.keyboard_voice_outlined), title: Text(s.t('dictation')), onTap: () => Navigator.pop(context, 'dictate')),
+            ListTile(leading: const Icon(Icons.record_voice_over_outlined), title: Text(s.t('ai_chat_defaults')), onTap: () => Navigator.pop(context, 'chat_defaults')),
+          ]),
+        ),
+      );
+      if (!mounted) return;
+      if (pick == 'chat_defaults') return editChatAiDefaults(context, account, widget.chat.id);
+      if (pick != 'dictate') return;
+      final spoken = await dictate(context, account);
+      if (spoken != null && spoken.isNotEmpty && mounted) setText(spoken);
+      return;
+    }
     final styles = account.compositionStyles;
+    final chatAi = account.chats[widget.chat.id]?.textCompositionParameters;
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -1261,6 +1290,13 @@ class ComposerState extends ConsumerState<Composer> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.chat.type is! td.ChatTypeSecret)
+                ListTile(
+                  leading: const Icon(Icons.record_voice_over_outlined),
+                  title: Text(s.t('ai_chat_defaults')),
+                  subtitle: Text(s.t(compositionActive(chatAi) ? 'on' : 'off')),
+                  onTap: () => Navigator.pop(context, 'chat_defaults'),
+                ),
               ListTile(leading: const Icon(Icons.spellcheck_rounded), title: Text(s.t('ai_fix')), onTap: () => Navigator.pop(context, 'fix')),
               ListTile(
                 leading: const Icon(Icons.translate_rounded),
@@ -1299,6 +1335,7 @@ class ComposerState extends ConsumerState<Composer> {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AiStylesScreen()));
       return;
     }
+    if (choice == 'chat_defaults') return editChatAiDefaults(context, account, widget.chat.id);
     final settings = ref.read(settingsProvider);
     if (choice.startsWith('rich_')) return _richWithAi(choice, text, settings.localeCode);
     final result = await guard(context, () {
@@ -1587,10 +1624,16 @@ class ComposerState extends ConsumerState<Composer> {
                 )
               : const SizedBox.shrink(),
         ),
-        if (_hasText && widget.editing == null)
+        // On an empty field it offers voice typing and live translation; the icon shows live translation is on.
+        if (widget.editing == null && (_hasText || widget.chat.type is! td.ChatTypeSecret))
           IconButton(
             tooltip: 'Telegram AI',
-            icon: Icon(Icons.auto_awesome_rounded, color: theme.colorScheme.primary),
+            icon: Icon(
+              !_hasText && compositionActive(ref.read(accountProvider).chats[widget.chat.id]?.textCompositionParameters)
+                  ? Icons.translate_rounded
+                  : Icons.auto_awesome_rounded,
+              color: _hasText ? theme.colorScheme.primary : theme.hintColor,
+            ),
             onPressed: _aiTools,
           ),
         if (!_hasText && widget.editing == null)
@@ -1632,6 +1675,7 @@ class ComposerState extends ConsumerState<Composer> {
                 HapticFeedback.selectionClick();
                 _dragOffset = 0;
                 setState(() => _locked = true);
+                _cameraOverlay?.markNeedsBuild();
                 return;
               }
               _dragOffset = min(0, offset.dx);
@@ -1916,19 +1960,15 @@ class _RecordingOverlay extends StatefulWidget {
   State<_RecordingOverlay> createState() => _RecordingOverlayState();
 }
 
-class _RecordingOverlayState extends State<_RecordingOverlay> {
-  late final Timer _ticker;
-
-  @override
-  void initState() {
-    super.initState();
-    // Drives the progress ring and picks up lock/flash changes from the composer.
-    _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) => setState(() {}));
-  }
+class _RecordingOverlayState extends State<_RecordingOverlay> with SingleTickerProviderStateMixin {
+  // Only the progress ring animates; lock/flash/shape changes come as markNeedsBuild from the composer.
+  // Rebuilding the whole overlay on a timer made the camera preview stutter on cheap phones.
+  late final AnimationController _progress = AnimationController(vsync: this, duration: widget.limit)
+    ..forward(from: (DateTime.now().difference(widget.startedAt).inMilliseconds / widget.limit.inMilliseconds).clamp(0.0, 1.0));
 
   @override
   void dispose() {
-    _ticker.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -2042,8 +2082,6 @@ class _RecordingOverlayState extends State<_RecordingOverlay> {
   Widget _preview(BuildContext context, CameraController controller) {
     final screen = MediaQuery.sizeOf(context);
     final diameter = min(screen.width * 0.9, 420.0);
-    final elapsed = DateTime.now().difference(widget.startedAt);
-    final progress = (elapsed.inMilliseconds / widget.limit.inMilliseconds).clamp(0.0, 1.0);
     // Reported in sensor (landscape) orientation; swapped for the portrait preview.
     final preview = controller.value.previewSize;
     final shape = widget.shape();
@@ -2054,10 +2092,16 @@ class _RecordingOverlayState extends State<_RecordingOverlay> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CustomPaint(painter: VideoNoteShapeOutline(shape: shape, progress: progress)),
+            RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _progress,
+                builder: (context, _) => CustomPaint(painter: VideoNoteShapeOutline(shape: shape, progress: _progress.value)),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.all(6),
-              child: ClipPath(
+              child: RepaintBoundary(
+                child: ClipPath(
                 clipper: VideoNoteShapeClipper(shape),
                 child: FittedBox(
                   fit: BoxFit.cover,
@@ -2067,6 +2111,7 @@ class _RecordingOverlayState extends State<_RecordingOverlay> {
                     child: CameraPreview(controller),
                   ),
                 ),
+              ),
               ),
             ),
           ],

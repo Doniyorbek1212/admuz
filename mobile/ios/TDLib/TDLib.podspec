@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'TDLib'
-  s.version          = '1.8.68'
+  s.version          = '1.8.71'
   s.summary          = 'Telegram Database Library (JSON interface) for Sado.'
   s.homepage         = 'https://github.com/tdlib/td'
   s.license          = { :type => 'BSL-1.0' }

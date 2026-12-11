@@ -18,6 +18,7 @@ import '../settings/premium_extras.dart';
 import '../settings/business_extras.dart' show openBusinessChatLink;
 import '../settings/misc_extras.dart' show openExternalLoginLink;
 import '../settings/affiliate_programs.dart' show openAffiliateLink;
+import '../settings/bot_settings.dart' show inviteUsersToBot;
 import '../settings/stars_extras.dart' show openBoostLink;
 import '../settings/telegram_extras.dart' show installLanguagePack;
 import 'forward_picker.dart';
@@ -121,10 +122,40 @@ Future<void> openUsernameChat(BuildContext context, TelegramAccount account, Str
 }
 
 /// Returns false for link kinds the app has no screen for; the caller then opens the browser.
+/// A link from a user who charges for messages may let the opener write for free; Telegram ignores repeats.
+Future<void> _applyUnpaidToken(TelegramAccount account, int userId, String token) async {
+  if (token.isEmpty) return;
+  try {
+    await account.send<td.Ok>(td.ApplyUnpaidMessagesToken(userId: userId, token: token));
+  } on TdException catch (error) {
+    debugPrint('unpaid messages token rejected: $error');
+  }
+}
+
+/// t.me/bot?invite link: the bot's owner picks up to 10 contacts to invite; anyone else gets an error.
+Future<void> _inviteToBot(BuildContext context, TelegramAccount account, String botUsername) async {
+  final chat = await guard(context, () => account.send<td.Chat>(td.SearchPublicChat(username: botUsername)));
+  if (chat == null || !context.mounted) return;
+  final userId = switch (chat.type) {
+    td.ChatTypePrivate(:final userId) => userId,
+    _ => 0,
+  };
+  final type = account.users[userId]?.type;
+  if (type is! td.UserTypeBot || !type.canBeEdited) return showToast(context, context.t('bot_invite_not_owner'));
+  await inviteUsersToBot(context, account, userId);
+}
+
 Future<bool> _openInternal(BuildContext context, TelegramAccount account, td.InternalLinkType type) async {
   switch (type) {
-    case td.InternalLinkTypePublicChat(:final chatUsername, :final draftText):
+    case td.InternalLinkTypePublicChat(:final chatUsername, :final draftText, :final unpaidMessagesToken):
+      if (unpaidMessagesToken.isNotEmpty) {
+        final chat = await guard(context, () => account.send<td.Chat>(td.SearchPublicChat(username: chatUsername)));
+        if (chat?.type case td.ChatTypePrivate(:final userId)) await _applyUnpaidToken(account, userId, unpaidMessagesToken);
+        if (!context.mounted) return true;
+      }
       await openUsernameChat(context, account, chatUsername, draft: draftText);
+    case td.InternalLinkTypeBotInvite(:final botUsername):
+      await _inviteToBot(context, account, botUsername);
     case td.InternalLinkTypeChatInvite(:final inviteLink):
       await _joinByInvite(context, account, inviteLink);
     case td.InternalLinkTypeMessage(:final url):
@@ -146,11 +177,13 @@ Future<bool> _openInternal(BuildContext context, TelegramAccount account, td.Int
       final s = context.s;
       final ok = await confirm(context, title: s.t('proxy_add'), message: '${proxy.server}:${proxy.port}');
       if (ok && context.mounted) await guard(context, () => account.addProxy(proxy));
-    case td.InternalLinkTypeUserPhoneNumber(:final phoneNumber, :final draftText):
+    case td.InternalLinkTypeUserPhoneNumber(:final phoneNumber, :final draftText, :final unpaidMessagesToken):
       final user = await guard(context, () => account.send<td.User>(td.SearchUserByPhoneNumber(phoneNumber: phoneNumber, onlyLocal: false)));
+      if (user != null) await _applyUnpaidToken(account, user.id, unpaidMessagesToken);
       if (user != null && context.mounted) await _openUser(context, account, user.id, draft: draftText);
-    case td.InternalLinkTypeUserToken(:final token):
+    case td.InternalLinkTypeUserToken(:final token, :final unpaidMessagesToken):
       final user = await guard(context, () => account.send<td.User>(td.SearchUserByToken(token: token)));
+      if (user != null) await _applyUnpaidToken(account, user.id, unpaidMessagesToken);
       if (user != null && context.mounted) await _openUser(context, account, user.id);
     case td.InternalLinkTypeBotStart(:final botUsername, :final startParameter):
       final chat = await guard(context, () => account.send<td.Chat>(td.SearchPublicChat(username: botUsername)));

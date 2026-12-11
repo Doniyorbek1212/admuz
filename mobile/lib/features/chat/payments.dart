@@ -60,7 +60,7 @@ Future<String> payRegularInvoice(BuildContext context, TelegramAccount account, 
       ? regular.savedCredentials.first.id
       : await pickOption<String>(context, s.t('payment_card'), {for (final c in regular.savedCredentials) c.id: c.title}, regular.savedCredentials.first.id);
   if (credentialsId == null || !context.mounted) return 'cancelled';
-  if (!await _ensureTemporaryPassword(context, account)) return 'cancelled';
+  if (!await ensureTemporaryPassword(context, account)) return 'cancelled';
   if (!context.mounted) return 'cancelled';
   final price = invoice.priceParts.fold(0, (sum, p) => sum + p.amount) + shippingAmount;
   final card = regular.savedCredentials.firstWhere((c) => c.id == credentialsId).title;
@@ -91,13 +91,13 @@ Future<String> payRegularInvoice(BuildContext context, TelegramAccount account, 
   return result.success ? 'paid' : 'failed';
 }
 
-/// Saved cards are used only with a short-lived password made from the 2-step verification password.
-Future<bool> _ensureTemporaryPassword(BuildContext context, TelegramAccount account) async {
+/// Saved cards, gift minting and Gram withdrawals need a short-lived password made from the 2-step verification password.
+Future<bool> ensureTemporaryPassword(BuildContext context, TelegramAccount account, {String? title}) async {
   final state = await guard(context, () => account.send<td.TemporaryPasswordState>(const td.GetTemporaryPasswordState()));
   if (state == null || !context.mounted) return false;
   if (state.hasPassword && state.validFor > 60) return true;
   final s = context.s;
-  final password = await promptText(context, title: s.t('payment_password'), label: s.t('password'), obscure: true);
+  final password = await promptText(context, title: title ?? s.t('payment_password'), label: s.t('password'), obscure: true);
   if (password == null || password.isEmpty || !context.mounted) return false;
   final created = await guard(context, () => account.send<td.TemporaryPasswordState>(td.CreateTemporaryPassword(password: password, validFor: 30 * 60)));
   return created?.hasPassword ?? false;

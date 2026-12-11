@@ -93,6 +93,10 @@ void main() {
         'card', 'collections', 'export', 'gift', 'inline', 'live', 'prize', 'rate', 'size', 'text', 'top',
         'clicks', 'collapse', 'collection', 'icon', 'mono', 'serif', 'strike', 'underline',
         'tone',
+        // Composer AI menu and gift/revenue withdraw targets.
+        'chat_defaults', 'dictate', 'fragment', 'wallet_keep',
+      // Placeholder of speech_model_body.
+      'mb',
         // Wallet ledger kinds, payment method and history filter values.
         'badge', 'bonus', 'in', 'out', 'payme', 'refund', 'topup',
         // Online games: socket message fields, game kinds and sides, result-dialog choices, placeholders.

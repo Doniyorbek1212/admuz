@@ -53,7 +53,8 @@ class ChatActionBarView extends ConsumerWidget {
     }
 
     final List<(String, Color?, Future<void> Function())> buttons = switch (bar) {
-      td.ChatActionBarReportSpam() => [(s.t('report_spam'), error, reportSpam)],
+      // Reporting a bot invite reports the user who sent it.
+      td.ChatActionBarReportSpam() || td.ChatActionBarBotInvite() => [(s.t('report_spam'), error, reportSpam)],
       td.ChatActionBarReportAddBlock() => [(s.t('add_contact'), null, addContact), (s.t('block'), error, block)],
       td.ChatActionBarAddContact() => [(s.t('add_contact'), null, addContact)],
       td.ChatActionBarSharePhoneNumber() when user != null => [
@@ -64,6 +65,7 @@ class ChatActionBarView extends ConsumerWidget {
     final info = switch (bar) {
       td.ChatActionBarReportAddBlock(:final accountInfo?) when accountInfo.registrationYear > 0 =>
         s.t('account_registered', {'date': '${accountInfo.registrationMonth.toString().padLeft(2, '0')}.${accountInfo.registrationYear}', 'country': accountInfo.phoneNumberCountryCode}),
+      td.ChatActionBarBotInvite(:final inviterUserId) => s.t('bot_invited_by', {'name': account.userName(inviterUserId)}),
       td.ChatActionBarJoinRequest(:final title, :final isChannel, :final requestDate) =>
         s.t(isChannel ? 'join_request_channel_info' : 'join_request_group_info', {'title': title, 'date': formatChatTime(requestDate, s.locale)}),
       _ => null,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -364,12 +365,19 @@ class _MoviePlayerScreenState extends ConsumerState<MoviePlayerScreen> with Widg
 
   Widget _seekBar(VideoPlayerController controller) {
     final s = context.s;
-    return ValueListenableBuilder<VideoPlayerValue>(
+    final fileId = _fileId;
+    return Consumer(builder: (context, ref, _) {
+      // The light stretch: what is on the phone already (TDLib's downloaded part, as in Telegram), at least the
+      // player's own buffer; a saved film is all loaded.
+      final file = fileId == null ? null : ref.watch(fileStateProvider(fileId)).value ?? _account.files[fileId];
+      final share = fileId == null ? 1.0 : (file == null ? 0.0 : downloadedShare(file));
+      return ValueListenableBuilder<VideoPlayerValue>(
       valueListenable: controller,
       builder: (context, value, _) {
         final total = value.duration.inMilliseconds;
         final position = value.position.inMilliseconds.clamp(0, total > 0 ? total : 0);
-        final buffered = value.buffered.isEmpty ? 0 : value.buffered.last.end.inMilliseconds.clamp(0, total > 0 ? total : 0);
+        final playerBuffer = value.buffered.isEmpty ? 0 : value.buffered.last.end.inMilliseconds;
+        final buffered = max((total * share).round(), playerBuffer).clamp(0, total > 0 ? total : 0);
         return Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: Row(children: [
@@ -394,6 +402,7 @@ class _MoviePlayerScreenState extends ConsumerState<MoviePlayerScreen> with Widg
         );
       },
     );
+    });
   }
 
   Widget _pill(String text, {double fontSize = 15}) => Container(

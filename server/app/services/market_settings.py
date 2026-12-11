@@ -41,6 +41,14 @@ class MarketSettings:
     welcome_bonus_uzs: int = 100_000
     # Extra so'm on every paid top-up, as a percent of it (20 = 100 000 so'm paid gives 20 000 more); 0 = off.
     topup_bonus_percent: int = 0
+    # Extra uploaders of the content bot (films, music): Telegram ids separated by commas, on top of the environment's
+    # SADO_BILLING_MOVIES_BOT_ADMINS, so the owner adds one from the admin panel without touching the server.
+    content_bot_admins: str = ""
+
+
+def parse_telegram_ids(raw: str) -> frozenset[int]:
+    """Telegram ids out of "123, 456 789": anything that is not a positive number is skipped."""
+    return frozenset(int(part) for part in raw.replace(",", " ").split() if part.isdigit() and int(part) > 0)
 
 
 EDITABLE = tuple(f.name for f in fields(MarketSettings))

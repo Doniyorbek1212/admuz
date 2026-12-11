@@ -2,7 +2,7 @@
 
 <h1 align="center">Sado</h1>
 
-<p align="center">Android va iOS uchun Telegram klienti (Flutter + TDLib 1.8.68).<br>
+<p align="center">Android va iOS uchun Telegram klienti (Flutter + TDLib 1.8.71).<br>
 Telegram'ning barcha chatlari, kanallari va guruhlari, ustiga Plus Messenger, Nicegram va iMe uslubidagi qo'shimcha imkoniyatlar.</p>
 
 | Chatlar | Chat | Guruh va so'rovnoma | Menyu | Qorong'i mavzu |
@@ -53,7 +53,7 @@ Telegram'ning barcha chatlari, kanallari va guruhlari, ustiga Plus Messenger, Ni
 
 **Sado qo'shimchalari**
 - **Ghost rejim**: onlayn holat, "o'qildi" va "yozmoqda" yuborilmaydi
-- **Telegram AI** (TDLib 1.8.68): xabarni tarjima qilish, uzun xabarning qisqacha mazmuni, matndagi xatolarni tuzatish, uslub bilan qayta yozish, emoji qo'shish, ovozli xabarni matnga aylantirish
+- **Telegram AI** (TDLib 1.8.71): xabarni tarjima qilish, uzun xabarning qisqacha mazmuni, matndagi xatolarni tuzatish, uslub bilan qayta yozish, emoji qo'shish, ovozli xabarni matnga aylantirish
 - **Multi-akkaunt**: 5 tagacha hisob, menyudan bir zumda almashtiriladi
 - **Parol bilan qulflash**: 4 xonali PIN, avtomatik qulflash, xato urinishlarda kutish vaqti; qulf yoqilganda bildirishnomalarda matn ko'rsatilmaydi
 - **Chat turlari bo'yicha tablar** (Plus Messenger uslubida): shaxsiy, guruhlar, kanallar, botlar, o'qilmagan
@@ -77,7 +77,7 @@ mobile/
   tool/build_tdlib_*.sh   TDLib'ni manbadan yig'ish (Android NDK / iOS xcframework)
 ```
 
-TDLib typed API klasslari [`tdlib_ex`](https://pub.dev/packages/tdlib_ex) 0.44.0 paketidan olinadi (TDLib `c15d3f5a5`, 1.8.68). FFI transport loyihaning o'zida yozilgan.
+TDLib typed API klasslari [`tdlib_ex`](https://pub.dev/packages/tdlib_ex) 0.47.0 paketidan olinadi (TDLib `f10611ee1`, 1.8.71). FFI transport loyihaning o'zida yozilgan.
 
 ## Ishga tushirish
 

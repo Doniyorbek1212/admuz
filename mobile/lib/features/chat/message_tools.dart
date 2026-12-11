@@ -385,7 +385,7 @@ Future<td.InputTextQuote?> pickReplyQuote(BuildContext context, TelegramAccount 
     () => account.send<td.FoundPosition>(td.SearchQuote(text: full, quote: plainText(picked), quotePosition: 0)),
   );
   if (found == null) return null;
-  return td.InputTextQuote(text: plainText(picked), position: found.position);
+  return td.InputTextQuote(text: plainText(picked), richTexts: const [], position: found.position);
 }
 
 /// A note that appears in this chat on this device only; it is never sent to anyone.

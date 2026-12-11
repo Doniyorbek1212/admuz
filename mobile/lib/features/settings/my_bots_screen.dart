@@ -8,6 +8,7 @@ import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/settings_group.dart';
+import 'bot_settings.dart';
 import 'privacy_screen.dart' show promptText;
 import 'telegram_services_screens.dart' show openUsername;
 
@@ -266,6 +267,17 @@ class _BotEditScreenState extends ConsumerState<BotEditScreen> {
               ),
           ]),
         SettingsGroup(children: [
+          ListTile(
+            leading: const Icon(Icons.tune_rounded),
+            title: Text(s.t('bot_settings')),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BotSettingsScreen(botUserId: _id))),
+          ),
+          ListTile(
+            leading: const Icon(Icons.person_add_alt_1_rounded),
+            title: Text(s.t('bot_invite_users')),
+            subtitle: Text(s.t('bot_invite_users_hint')),
+            onTap: () => inviteUsersToBot(context, account, _id),
+          ),
           ListTile(
             leading: const Icon(Icons.handshake_rounded),
             title: Text(s.t('bot_affiliate')),

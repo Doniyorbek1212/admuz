@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -952,17 +951,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ),
           child: Padding(
             padding: const EdgeInsets.all(goldRim),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                child: Material(
-                  color: theme.colorScheme.surface.withValues(alpha: 0.9),
-                  shape: const StadiumBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: SizedBox(height: 46, child: child),
-                ),
-              ),
+            // No BackdropFilter: three blurs over the scrolling chat re-rendered every frame and made cheap phones
+            // stutter, while a 0.9-opaque pill showed almost none of it.
+            child: Material(
+              color: theme.colorScheme.surface.withValues(alpha: 0.96),
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(height: 46, child: child),
             ),
           ),
         );

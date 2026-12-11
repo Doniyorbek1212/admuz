@@ -8,7 +8,7 @@
 param([string]$WorkDir = 'C:\tdlib-build')
 $ErrorActionPreference = 'Stop'
 
-$TdlibCommit = 'c15d3f5a5'   # "Update version to 1.8.68." - matches tdlib_ex 0.44.0
+$TdlibCommit = 'f10611ee1'   # "Update version to 1.8.71." - matches tdlib_ex 0.47.0
 $AppDir = Split-Path $PSScriptRoot
 $OutDir = Join-Path $AppDir 'windows\tdlib'
 

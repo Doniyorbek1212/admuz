@@ -325,8 +325,12 @@ class ChatInfoScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // Members are the first tab of the media strip, so big groups don't bury them under the media grid.
-              _SharedMediaSection(
+            ],
+          ),
+          // Members are the first tab of the media strip, so big groups don't bury them under the media grid.
+          // Each member and media cell is its own sliver child, so only the rows on screen get built (a 200-member
+          // group used to build all of them before the page could open).
+          _SharedMediaSection(
                 chatId: chatId,
                 onStories: (user != null && !account.isBot(user) && !account.isSavedMessages(chat)) || account.isChannel(chat)
                     ? () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -336,7 +340,7 @@ class ChatInfoScreen extends ConsumerWidget {
                 membersLabel: s.count('members', account.memberCount(chat)),
                 members: info == null || info.members.isEmpty
                     ? null
-                    : Column(children: [
+                    : [
                 Row(
                   children: [
                     const Spacer(),
@@ -381,12 +385,10 @@ class ChatInfoScreen extends ConsumerWidget {
                   for (final member in info.members)
                     if (member.memberId case td.MessageSenderUser(:final userId))
                       _MemberTile(userId: userId, status: member.status, chat: chat, account: account, onChanged: () => ref.invalidate(_detailsProvider(chatId))),
-                    ]),
-              ),
-              if (account.isChannel(chat)) _SimilarChannels(chatId: chatId),
-              const SizedBox(height: 32),
-            ],
+                    ],
           ),
+          if (account.isChannel(chat)) SliverToBoxAdapter(child: _SimilarChannels(chatId: chatId)),
+          const SliverToBoxAdapter(child: SizedBox(height: 32)),
         ],
       ),
       ]),
@@ -783,12 +785,14 @@ td.SearchMessagesFilter _mediaFilter(String tab) => switch (tab) {
       _ => const td.SearchMessagesFilterPhotoAndVideo(),
     };
 
-/// Server count of a shared-media tab, shown on its chip.
-final _sharedCountProvider = FutureProvider.autoDispose.family<int, (int, String)>((ref, key) async {
-  final count = await ref.watch(accountProvider).send<td.Count>(
-        td.GetChatMessageCount(chatId: key.$1, topicId: null, filter: _mediaFilter(key.$2), returnLocal: false),
+const _sharedTabs = ['media', 'files', 'links', 'voice', 'music'];
+
+/// Server counts of all shared-media tabs in one getChatMessageCounts request, keyed by tab.
+final _sharedCountsProvider = FutureProvider.autoDispose.family<Map<String, int>, int>((ref, chatId) async {
+  final counts = await ref.watch(accountProvider).send<td.ChatMessageCounts>(
+        td.GetChatMessageCounts(chatId: chatId, topicId: null, filters: [for (final tab in _sharedTabs) _mediaFilter(tab)], returnLocal: false),
       );
-  return count.count;
+  return {for (var i = 0; i < _sharedTabs.length && i < counts.counts.length; i++) _sharedTabs[i]: counts.counts[i]};
 });
 
 final _sharedMediaProvider = FutureProvider.autoDispose.family<List<td.Message>, (int, String)>((ref, key) async {
@@ -813,8 +817,9 @@ class _SharedMediaSection extends ConsumerStatefulWidget {
   /// Opens the full stories screen (archive, albums); non-null adds a leading "stories" tab.
   final VoidCallback? onStories;
 
-  /// The group's member list, shown under a leading "members" tab when present.
-  final Widget? members;
+  /// The group's member list (header row, then one widget per member), shown under a leading "members" tab when
+  /// present. One list child each, so only the members on screen get built.
+  final List<Widget>? members;
   final String membersLabel;
 
   @override
@@ -830,10 +835,10 @@ class _SharedMediaSectionState extends ConsumerState<_SharedMediaSection> {
     final members = widget.members;
     // Groups open on their members, like Telegram; everything else on media.
     final tab = _picked ?? (members != null ? 'members' : 'media');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SingleChildScrollView(
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
@@ -861,11 +866,11 @@ class _SharedMediaSectionState extends ConsumerState<_SharedMediaSection> {
                     onSelected: (_) => setState(() => _picked = 'members'),
                   ),
                 ),
-              for (final kind in const ['media', 'files', 'links', 'voice', 'music'])
+              for (final kind in _sharedTabs)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(switch (ref.watch(_sharedCountProvider((widget.chatId, kind))).value) {
+                    label: Text(switch (ref.watch(_sharedCountsProvider(widget.chatId)).value?[kind]) {
                       final n? when n > 0 => '${s.t('shared_$kind')} $n',
                       _ => s.t('shared_$kind'),
                     }),
@@ -876,12 +881,13 @@ class _SharedMediaSectionState extends ConsumerState<_SharedMediaSection> {
                 ),
             ],
           ),
+          ),
         ),
-        const SizedBox(height: 8),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
         if (tab == 'members' && members != null)
-          members
+          SliverList.list(children: members)
         else if (tab == 'stories')
-          _stories(context)
+          SliverToBoxAdapter(child: _stories(context))
         else
           _messages(context, tab),
       ],
@@ -904,34 +910,39 @@ class _SharedMediaSectionState extends ConsumerState<_SharedMediaSection> {
     ]);
   }
 
+  /// A sliver: the media grid and message lists build only the cells on screen.
   Widget _messages(BuildContext context, String tab) {
     final s = context.s;
     return ref.watch(_sharedMediaProvider((widget.chatId, tab))).when(
-          loading: () => const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+          loading: () => const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
           ),
-          error: (error, _) => Padding(padding: const EdgeInsets.all(16), child: Text(errorText(context, error))),
+          error: (error, _) => SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text(errorText(context, error)))),
           data: (list) {
             if (list.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Text(s.t('nothing_here'), style: TextStyle(color: Theme.of(context).hintColor)),
+              return SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: Text(s.t('nothing_here'), style: TextStyle(color: Theme.of(context).hintColor)),
+                  ),
                 ),
               );
             }
             if (tab == 'media') {
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+              return SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 2),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 160, mainAxisSpacing: 2, crossAxisSpacing: 2),
-                itemCount: list.length,
-                itemBuilder: (context, index) => _MediaCell(message: list[index]),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 160, mainAxisSpacing: 2, crossAxisSpacing: 2),
+                  itemCount: list.length,
+                  itemBuilder: (context, index) => _MediaCell(message: list[index]),
+                ),
               );
             }
-            return Column(
+            return SliverList.list(
               children: [
                 for (final message in list)
                   Padding(

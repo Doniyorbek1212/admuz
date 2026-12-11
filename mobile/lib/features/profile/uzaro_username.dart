@@ -50,7 +50,7 @@ final uzaroNameOfProvider = FutureProvider.autoDispose.family<String?, int>((ref
 /// Uploads this account's current t.me link path (`contact/TOKEN` or the Telegram username).
 Future<void> refreshUzaroContact(SadoApi api, TelegramAccount account) async {
   try {
-    final link = await account.send<td.UserLink>(const td.GetUserLink());
+    final link = await account.send<td.UserLink>(const td.GetUserLink(removeMessagesFee: false, returnPermanentLink: false, revokePreviousLinks: false));
     final path = Uri.tryParse(link.url)?.path.replaceFirst('/', '') ?? '';
     if (path.isEmpty) return;
     final ttl = link.expiresIn > 0 ? link.expiresIn : _usernameLinkTtl.inSeconds;

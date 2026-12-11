@@ -41,10 +41,37 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
   Timer? _refreshDebounce;
   late final ValueNotifier<int> _chatRevision = _account.chatRevision(widget.chatId);
 
+  /// Icons most used by recent topics; tapping one shows only topics with that icon (0: all).
+  List<int> _popularIcons = const [];
+  int _iconFilter = 0;
+
   @override
   void initState() {
     super.initState();
     _chatRevision.addListener(_scheduleRefresh);
+    unawaited(_reload());
+    unawaited(_loadPopularIcons());
+  }
+
+  Future<void> _loadPopularIcons() async {
+    try {
+      final stickers = await _account.send<td.Stickers>(td.GetForumTopicPopularIcons(chatId: widget.chatId));
+      final ids = [
+        for (final sticker in stickers.stickers)
+          if (sticker.fullType case td.StickerFullTypeCustomEmoji(:final customEmojiId)) customEmojiId,
+      ];
+      if (mounted) setState(() => _popularIcons = ids);
+    } on TdException catch (error) {
+      debugPrint('popular topic icons: $error'); // bot chats have none
+    }
+  }
+
+  void _filterByIcon(int id) {
+    setState(() {
+      _iconFilter = _iconFilter == id ? 0 : id;
+      _topics.clear();
+      _lastPage = null;
+    });
     unawaited(_reload());
   }
 
@@ -62,7 +89,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
 
   Future<void> _reload() async {
     try {
-      final page = await _account.forumTopics(widget.chatId);
+      final page = await _account.forumTopics(widget.chatId, iconCustomEmojiId: _iconFilter);
       if (!mounted) return;
       setState(() {
         _topics
@@ -87,6 +114,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
         offsetDate: last.nextOffsetDate,
         offsetMessageId: last.nextOffsetMessageId,
         offsetTopicId: last.nextOffsetForumTopicId,
+        iconCustomEmojiId: _iconFilter,
       );
       if (!mounted) return;
       setState(() {
@@ -317,7 +345,33 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: Column(children: [
+        if (_popularIcons.isNotEmpty)
+          SizedBox(
+            height: 48,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+              for (final id in _popularIcons)
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: ChoiceChip(
+                    label: CustomEmojiView(id: id, size: 22),
+                    selected: _iconFilter == id,
+                    onSelected: (_) => _filterByIcon(id),
+                  ),
+                ),
+            ]),
+          ),
+        Expanded(child: _topicList(visible)),
+      ]),
+      floatingActionButton: FloatingActionButton(
+        tooltip: s.t('topic_new'),
+        onPressed: _create,
+        child: const Icon(Icons.add_comment_rounded),
+      ),
+    );
+  }
+
+  Widget _topicList(List<td.ForumTopic> visible) => RefreshIndicator(
         onRefresh: _reload,
         child: _error != null && _topics.isEmpty
             ? ListView(children: [Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))])
@@ -338,14 +392,7 @@ class _TopicsScreenState extends ConsumerState<TopicsScreen> {
                       ),
                     ),
                   ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: s.t('topic_new'),
-        onPressed: _create,
-        child: const Icon(Icons.add_comment_rounded),
-      ),
-    );
-  }
+      );
 }
 
 class _TopicTile extends ConsumerWidget {

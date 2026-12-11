@@ -117,7 +117,7 @@ class _SupergroupSettingsScreenState extends ConsumerState<SupergroupSettingsScr
                   (on) => account.send<td.Ok>(td.ToggleSupergroupHasHiddenMembers(supergroupId: id, hasHiddenMembers: on))),
             if (isOwner && !group.hasLinkedChat)
               tile('forum', 'topics_mode', 'topics_mode_hint', value('forum', group.isForum),
-                  (on) => account.send<td.Ok>(td.ToggleSupergroupIsForum(supergroupId: id, isForum: on, hasForumTabs: false))),
+                  (on) => account.send<td.Ok>(td.ToggleSupergroupIsForum(supergroupId: id, isForum: on, hasForumTabs: false, hasForumSidebar: false))),
           ],
           // Telegram offers join approval only where people can join without an invite link.
           if (canRestrict && !group.isChannel && (group.hasLinkedChat || (group.usernames?.activeUsernames.isNotEmpty ?? false)))

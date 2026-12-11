@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,8 @@ import 'package:video_player/video_player.dart';
 import '../../core/formatters.dart';
 import '../../core/tdlib/td_client.dart';
 import '../../core/theme.dart';
+import '../../core/video_focus.dart';
+import '../../state/td_stream_server.dart';
 import '../../l10n/strings.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
@@ -419,6 +422,7 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
 
   VideoPlayerController? _controller;
   bool _starting = false;
+  bool _streamFailed = false;
   double _speed = 1;
   bool _holdFast = false;
   bool _landscape = false;
@@ -440,8 +444,9 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final file = _file;
-    // Telegram streams while it downloads; here the download starts as soon as the page shows.
-    if (file != null && !file.local.isDownloadingCompleted) unawaited(ref.read(accountProvider).downloadFile(file.id, priority: 32));
+    // Videos stream while they download, like Telegram (TdStreamServer fetches the part being watched); GIF loops are
+    // small and download whole.
+    if (file != null && !file.local.isDownloadingCompleted && _loop) unawaited(ref.read(accountProvider).downloadFile(file.id, priority: 32));
   }
 
   @override
@@ -464,28 +469,49 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
     for (final timer in _adTimers) {
       timer.cancel();
     }
+    VideoFocus.detach(_controller);
     _controller?.dispose();
     super.dispose();
   }
 
-  Future<void> _start(String path) async {
-    if (_starting || _controller != null) return;
+  Future<void> _start(String path) => _startWith(() async => VideoPlayerController.file(File(path)));
+
+  /// Plays a video that is not downloaded yet from where the viewer is, without waiting for the whole file. A file
+  /// the phone's player can't stream (no index at the start, odd container) falls back to downloading it whole.
+  Future<void> _stream(int fileId) async {
+    final account = ref.read(accountProvider);
+    final ok = await _startWith(() async => VideoPlayerController.networkUrl(await TdStreamServer.instance.urlFor(account, fileId)), quiet: true);
+    if (ok || !mounted) return;
+    setState(() {
+      _streamFailed = true;
+      _starting = false;
+    });
+    unawaited(account.downloadFile(fileId, priority: 32));
+  }
+
+  /// True once playing; false when the video could not be opened.
+  Future<bool> _startWith(Future<VideoPlayerController> Function() open, {bool quiet = false}) async {
+    if (_starting || _controller != null) return false;
     _starting = true;
-    final controller = VideoPlayerController.file(File(path));
+    VideoPlayerController? controller;
     try {
+      controller = await open();
       await controller.initialize();
       await controller.setLooping(_loop);
       if (!mounted) {
         await controller.dispose();
-        return;
+        return false;
       }
+      VideoFocus.attach(controller);
       setState(() => _controller = controller);
       if (widget.active) unawaited(controller.play());
       if (widget.message.isChannelPost) unawaited(_loadAds());
+      return true;
     } on Object catch (error) {
-      await controller.dispose();
+      await controller?.dispose();
       debugPrint('video init failed: $error');
-      if (mounted) showToast(context, context.t('err_GENERIC'));
+      if (mounted && !quiet) showToast(context, context.t('err_GENERIC'));
+      return false;
     }
   }
 
@@ -642,9 +668,15 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
   Widget build(BuildContext context) {
     final source = _file;
     if (source == null) return const SizedBox.shrink();
-    final file = ref.watch(fileProvider(source.id)).value ?? source;
-    if (file.local.isDownloadingCompleted && _controller == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _start(file.local.path));
+    // fileStateProvider only watches: fileProvider would start a whole-file download that fights the stream's window
+    // for TDLib's single download cursor of the file.
+    final file = ref.watch(_loop ? fileProvider(source.id) : fileStateProvider(source.id)).value ?? source;
+    if (_controller == null) {
+      if (file.local.isDownloadingCompleted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _start(file.local.path));
+      } else if (!_loop && !_streamFailed && widget.active) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _stream(file.id));
+      }
     }
     final controller = _controller;
     if (controller == null) {
@@ -688,7 +720,7 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
                   ),
                 ),
               ),
-              Positioned(left: 0, right: 0, bottom: 0, child: _seekBar(controller)),
+              Positioned(left: 0, right: 0, bottom: 0, child: _seekBar(controller, downloadedShare(file))),
             ],
           ],
         ),
@@ -702,7 +734,8 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
         child: Text(text, style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.w700)),
       );
 
-  Widget _seekBar(VideoPlayerController controller) {
+  /// [downloaded]: share of the file on the phone (0..1), drawn as the light stretch ahead of the position.
+  Widget _seekBar(VideoPlayerController controller, double downloaded) {
     final s = context.s;
     return Container(
       color: Colors.black45,
@@ -713,14 +746,18 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
           builder: (context, value, _) {
             final total = value.duration.inMilliseconds;
             final position = value.position.inMilliseconds.clamp(0, total > 0 ? total : 0);
+            final buffered = value.buffered.isEmpty ? 0 : value.buffered.last.end.inMilliseconds;
+            final loaded = max((total * downloaded).round(), buffered).clamp(0, total > 0 ? total : 0);
             return Row(
               children: [
                 Expanded(
                   child: Slider(
                     value: total > 0 ? position.toDouble() : 0,
+                    secondaryTrackValue: total > 0 ? loaded.toDouble() : null,
                     max: total > 0 ? total.toDouble() : 1,
                     activeColor: Colors.white,
-                    inactiveColor: Colors.white30,
+                    secondaryActiveColor: Colors.white54,
+                    inactiveColor: Colors.white24,
                     onChanged: total > 0 ? (v) => controller.seekTo(Duration(milliseconds: v.round())) : null,
                   ),
                 ),

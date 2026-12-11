@@ -139,6 +139,8 @@ class SettingsIn(BaseModel):
     ton_uzs_per_ton: Annotated[int, Field(ge=0, le=1_000_000_000)] | None = None
     # A TON address (user-friendly base64url or raw "0:<hex>"); empty switches TON off.
     ton_wallet: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80, pattern=r"^([A-Za-z0-9_-]{48}|-?\d:[0-9a-fA-F]{64})?$")] | None = None
+    # Content bot uploaders: Telegram ids separated by commas or spaces.
+    content_bot_admins: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000, pattern=r"^[0-9, ]*$")] | None = None
 
 
 @router.get("/settings")

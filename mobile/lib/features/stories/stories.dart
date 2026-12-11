@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 import 'package:image_picker/image_picker.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/formatters.dart';
 import '../../core/theme.dart' show brandGold;
 import '../../core/tdlib/td_client.dart';
+import '../../core/video_focus.dart';
 import '../../l10n/strings.dart';
 import '../../state/actions.dart';
 import '../../state/providers.dart';
@@ -210,6 +212,8 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
   td.Story? _story;
   String? _error;
   VideoPlayerController? _video;
+  // Music attached to the story; loops while the story is on screen.
+  AudioPlayer? _music;
   late final AnimationController _progress = AnimationController(vsync: this)..addStatusListener(_onProgressStatus);
   int? _openedChatId;
   int? _openedStoryId;
@@ -236,8 +240,32 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
     _reply.dispose();
     _replyFocus.dispose();
     _progress.dispose();
+    VideoFocus.detach(_video);
     unawaited(_video?.dispose());
+    unawaited(_music?.dispose());
     super.dispose();
+  }
+
+  Future<void> _startMusic(td.Story story) async {
+    final music = story.music;
+    if (music == null) return;
+    final path = await _account.downloadFile(music.audio.id, priority: 24);
+    if (!mounted || path == null || _story?.id != story.id) return;
+    final player = AudioPlayer();
+    try {
+      await player.setFilePath(path);
+      await player.setLoopMode(LoopMode.one);
+    } on Object catch (error) {
+      debugPrint('story music failed: $error');
+      await player.dispose();
+      return;
+    }
+    if (!mounted || _story?.id != story.id) {
+      await player.dispose();
+      return;
+    }
+    _music = player;
+    if (_progress.isAnimating) unawaited(player.play());
   }
 
   void _onProgressStatus(AnimationStatus status) {
@@ -258,12 +286,16 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
     _closeCurrent();
     _progress.stop();
     final oldVideo = _video;
+    final oldMusic = _music;
+    _music = null;
     setState(() {
       _story = null;
       _error = null;
       _video = null;
     });
+    VideoFocus.detach(oldVideo);
     unawaited(oldVideo?.dispose());
+    unawaited(oldMusic?.dispose());
     final info = _entry.stories[_storyIndex];
     final chatId = _entry.chatId;
     try {
@@ -276,6 +308,7 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
         _openedStoryId = story.id;
       }
       setState(() => _story = story);
+      unawaited(_startMusic(story));
       await _start(story);
     } on TdException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -299,6 +332,7 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
           await controller.dispose();
           return;
         }
+        VideoFocus.attach(controller);
         setState(() => _video = controller);
         _progress.duration = controller.value.duration > Duration.zero ? controller.value.duration : _photoDuration;
         await controller.play();
@@ -362,12 +396,14 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
   void _pause() {
     _progress.stop();
     unawaited(_video?.pause());
+    unawaited(_music?.pause());
   }
 
   void _resume() {
     if (_story == null) return;
     _progress.forward();
     unawaited(_video?.play());
+    unawaited(_music?.play());
   }
 
   Widget _content() {
@@ -473,7 +509,15 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
                     title: Text(chat?.title ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                     subtitle: story == null
                         ? null
-                        : Text(formatChatTime(story.date, s.locale), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                        : Text(
+                            [
+                              formatChatTime(story.date, s.locale),
+                              if (story.music case final music?) '♪ ${[music.performer, music.title].where((t) => t.isNotEmpty).join(' – ')}',
+                            ].join('  ·  '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                          ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -634,11 +678,19 @@ Future<void> postStoryFlow(BuildContext context, WidgetRef ref) async {
   if (picked == null || !context.mounted) return;
   final lower = picked.path.toLowerCase();
   final isVideo = lower.endsWith('.mp4') || lower.endsWith('.mov') || lower.endsWith('.webm') || lower.endsWith('.mkv');
-  final options = await showDialog<(String, bool, int)>(context: context, builder: (_) => const _StoryOptionsDialog());
+  final options = await showDialog<(String, bool, int, td.InputAudio?)>(context: context, builder: (_) => const _StoryOptionsDialog());
   if (options == null || !context.mounted) return;
   final story = await guard(
     context,
-    () => account.postStory(picked.path, isVideo: isVideo, caption: options.$1, contactsOnly: options.$2, activeSeconds: options.$3, chatId: posterId),
+    () => account.postStory(
+      picked.path,
+      isVideo: isVideo,
+      caption: options.$1,
+      contactsOnly: options.$2,
+      activeSeconds: options.$3,
+      chatId: posterId,
+      music: options.$4,
+    ),
   );
   if (story != null && context.mounted) showToast(context, s.t('story_posting'));
 }
@@ -654,6 +706,7 @@ class _StoryOptionsDialogState extends State<_StoryOptionsDialog> {
   final _caption = TextEditingController();
   bool _contactsOnly = false;
   int _hours = 24;
+  td.InputAudio? _music;
 
   @override
   void dispose() {
@@ -688,12 +741,22 @@ class _StoryOptionsDialogState extends State<_StoryOptionsDialog> {
               items: [for (final h in const [6, 12, 24, 48]) DropdownMenuItem(value: h, child: Text('$h h'))],
               onChanged: (v) => setState(() => _hours = v ?? 24),
             ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.music_note_outlined),
+              title: Text(_music?.title ?? s.t('story_music_add')),
+              trailing: _music == null ? null : IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _music = null)),
+              onTap: () async {
+                final music = await pickStoryMusic(context);
+                if (music != null && mounted) setState(() => _music = music);
+              },
+            ),
           ],
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(s.t('cancel'))),
-        TextButton(onPressed: () => Navigator.pop(context, (_caption.text.trim(), _contactsOnly, _hours * 3600)), child: Text(s.t('publish'))),
+        TextButton(onPressed: () => Navigator.pop(context, (_caption.text.trim(), _contactsOnly, _hours * 3600, _music)), child: Text(s.t('publish'))),
       ],
     );
   }

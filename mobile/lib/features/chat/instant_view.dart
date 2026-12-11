@@ -123,7 +123,7 @@ class PageBlockView extends StatelessWidget {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final b in item.blocks) PageBlockView(block: b)])),
               ]),
           ])),
-      td.PageBlockBlockQuote(:final blocks, :final credit) => pad(Container(
+      td.PageBlockBlockQuote(:final blocks, :final credit) || td.PageBlockExpandableBlockQuote(:final blocks, :final credit) => pad(Container(
             padding: const EdgeInsets.only(left: 12),
             decoration: BoxDecoration(border: Border(left: BorderSide(color: theme.colorScheme.primary, width: 3))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -131,7 +131,7 @@ class PageBlockView extends StatelessWidget {
               if (credit != null) pad(text(credit, base.copyWith(fontSize: 13, color: hint)), 4),
             ]),
           )),
-      td.PageBlockPullQuote(text: final value, :final credit) || td.PageBlockExpandableBlockQuote(text: final value, :final credit) => pad(Column(children: [
+      td.PageBlockPullQuote(text: final value, :final credit) => pad(Column(children: [
             text(value, base.copyWith(fontSize: 19, fontStyle: FontStyle.italic)),
             if (credit != null) pad(text(credit, base.copyWith(fontSize: 13, color: hint)), 4),
           ])),

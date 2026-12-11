@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/formatters.dart';
 import '../../core/tdlib/td_client.dart';
 import '../../l10n/strings.dart';
+import '../../state/actions.dart';
 import '../../state/providers.dart';
 import '../../state/telegram.dart';
 import '../../widgets/common.dart';
@@ -269,6 +270,50 @@ class _SpeechRatingRowState extends ConsumerState<SpeechRatingRow> {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(visualDensity: VisualDensity.compact, iconSize: 16, icon: const Icon(Icons.thumb_up_alt_outlined), onPressed: () => _rate(true)),
       IconButton(visualDensity: VisualDensity.compact, iconSize: 16, icon: const Icon(Icons.thumb_down_alt_outlined), onPressed: () => _rate(false)),
+    ]);
+  }
+}
+
+/// Speech-to-text result with Telegram AI cleanup: fixes recognition errors and adds punctuation on request.
+class RecognizedSpeechText extends ConsumerStatefulWidget {
+  const RecognizedSpeechText({super.key, required this.message, required this.text});
+
+  final td.Message message;
+  final String text;
+
+  @override
+  ConsumerState<RecognizedSpeechText> createState() => _RecognizedSpeechTextState();
+}
+
+class _RecognizedSpeechTextState extends ConsumerState<RecognizedSpeechText> {
+  String? _fixed;
+  bool _busy = false;
+
+  Future<void> _fix() async {
+    setState(() => _busy = true);
+    final fixed = await guard(context, () => ref.read(accountProvider).fixRecognizedText(widget.text));
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _fixed = fixed ?? _fixed;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final secret = ref.read(accountProvider).chats[widget.message.chatId]?.type is td.ChatTypeSecret;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: Text(_fixed ?? widget.text)),
+      if (_fixed == null && !secret)
+        _busy
+            ? const Padding(padding: EdgeInsets.all(8), child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)))
+            : IconButton(
+                tooltip: context.t('ai_fix_speech'),
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                icon: Icon(Icons.auto_fix_high_rounded, color: Theme.of(context).colorScheme.primary),
+                onPressed: _fix,
+              ),
     ]);
   }
 }

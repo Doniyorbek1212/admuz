@@ -20,7 +20,7 @@ concurrency:
 env:
   FLUTTER_VERSION: "3.47.7"
   # Keep in sync with mobile.yml and mobile/tool/build_tdlib_ios.sh.
-  TDLIB_COMMIT: "c15d3f5a5"
+  TDLIB_COMMIT: "f10611ee1"
   TEAM_ID: Q3W9P2M682
   ASC_ISSUER_ID: 60987b8a-7e8f-49dd-abb0-68a245a4ff37
 

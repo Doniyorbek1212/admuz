@@ -6,9 +6,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Dev build (-PuzaroDev): a separate "UZARO Dev" app (uz.uzaro.app.dev) installed beside the store one, so a debug
+// run never replaces the Play-signed app and wipes its Telegram login. google-services.json has no client for it, so
+// push stays off there.
+val uzaroDev = project.hasProperty("uzaroDev")
+
 // Push notifications: drop a Firebase config at android/app/google-services.json to enable FCM.
 // Without it the app builds and runs normally and push stays off (see lib/core/push.dart).
-if (file("google-services.json").exists()) {
+if (file("google-services.json").exists() && !uzaroDev) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -39,6 +44,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = if (uzaroDev) "UZARO Dev" else "UZARO"
+        if (uzaroDev) applicationIdSuffix = ".dev"
         // ABIs: Flutter's Gradle plugin limits non-split builds to armeabi-v7a/arm64-v8a/x86_64, the same
         // set tool/build_tdlib_android.sh builds libtdjson.so for; --split-per-abi configures splits itself.
     }

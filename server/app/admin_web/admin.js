@@ -593,6 +593,10 @@ async function renderSettings(el) {
         ${field('ton_wallet', 'TON hamyon manzili', s.ton_wallet, 'text', "To'lovlar shu manzilga keladi. Bo'sh — TON o'chiq.")}
       </div>
       <p class="muted">Karta orqali to'lov yuqoridagi kartadan foydalanadi: foydalanuvchi botga chek yuboradi, «Hamyon» bo'limida tasdiqlaysiz.</p>
+      <h3>Kontent bot (kino va musiqa yuklash)</h3>
+      <div class="form-grid">
+        ${field('content_bot_admins', "Qo'shimcha yuklovchilar (Telegram ID)", s.content_bot_admins, 'text', "Vergul bilan ajrating: 123456789, 987654321. Ular botga kino va qo'shiq yubora oladi. ID ni @userinfobot dan bilish mumkin. Asosiy adminlar server sozlamasida qoladi.")}
+      </div>
       <h3>AI reklama (qiziqishga qarab)</h3>
       <div class="form-grid">
         <div class="field"><label for="ads_personalization">Holati</label><select id="ads_personalization" ${owner ? '' : 'disabled'}>
@@ -620,7 +624,7 @@ async function renderSettings(el) {
     const body = {};
     ['ad_price_per_region_day_uzs', 'extra_shop_price_uzs', 'shop_free_limit', 'app_build', 'ads_personalization', 'ads_topic_picker', 'ads_interest_weight',
       'username_price_2_uzs', 'username_price_3_uzs', 'username_price_4_uzs', 'badge_price_uzs', 'welcome_bonus_uzs', 'topup_bonus_percent', 'stars_uzs_per_star', 'ton_uzs_per_ton'].forEach((k) => { body[k] = Number(el.querySelector(`#${k}`).value || 0); });
-    ['ad_payment_card', 'ad_payment_card_holder', 'app_version', 'app_release_notes', 'ton_wallet'].forEach((k) => { body[k] = el.querySelector(`#${k}`).value.trim(); });
+    ['ad_payment_card', 'ad_payment_card_holder', 'app_version', 'app_release_notes', 'ton_wallet', 'content_bot_admins'].forEach((k) => { body[k] = el.querySelector(`#${k}`).value.trim(); });
     body.ads_interest_half_life_days = Math.max(1, Number(el.querySelector('#ads_interest_half_life_days').value || 14));
     await run(() => api('/v1/admin/settings', { method: 'PUT', body }), 'Sozlamalar saqlandi');
   };

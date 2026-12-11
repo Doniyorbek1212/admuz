@@ -9,6 +9,7 @@ import 'package:tdlib_ex/td_api.dart' as td;
 import 'package:video_player/video_player.dart';
 
 import '../../core/tdlib/td_client.dart';
+import '../../core/video_focus.dart';
 import '../../l10n/strings.dart';
 import '../../state/providers.dart';
 import '../../state/telegram.dart';
@@ -286,16 +287,25 @@ class _VideoPageState extends State<_VideoPage> {
     final file = await widget.file;
     if (file == null || !mounted) return;
     final controller = VideoPlayerController.file(file);
-    await controller.initialize();
+    try {
+      await controller.initialize();
+    } on Object catch (error) {
+      // A format this phone's decoder can't open: the page stays sendable, it just can't preview.
+      debugPrint('video preview failed: $error');
+      await controller.dispose();
+      return;
+    }
     if (!mounted) {
       await controller.dispose();
       return;
     }
+    VideoFocus.attach(controller);
     setState(() => _controller = controller);
   }
 
   @override
   void dispose() {
+    VideoFocus.detach(_controller);
     _controller?.dispose();
     super.dispose();
   }
