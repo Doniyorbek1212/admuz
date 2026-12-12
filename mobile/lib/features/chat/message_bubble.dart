@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 
+import 'before_after.dart' show beforeAfterMarker;
 import '../../core/formatters.dart';
 import '../../core/link_safety.dart';
 import '../../core/tdlib/td_client.dart';
@@ -286,7 +287,8 @@ class MessageBubble extends ConsumerWidget {
             td.MessageText(:final text) => text,
             _ => captionOf(content),
           };
-    final hasText = text != null && text.text.isNotEmpty;
+    // The before/after marker alone is invisible: no empty caption row under the slider.
+    final hasText = text != null && text.text.replaceAll(beforeAfterMarker, '').isNotEmpty;
     // Captioned photo/video: the bubble is as wide as the media and the caption wraps under it (Telegram);
     // a narrow portrait one widens to a readable caption width and is cropped to fill it.
     // A long caption takes the full bubble width instead of wrapping into a narrow column.

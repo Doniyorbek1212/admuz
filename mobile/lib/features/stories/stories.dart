@@ -20,7 +20,9 @@ import '../../state/telegram.dart';
 import '../../widgets/common.dart';
 import 'story_actions.dart';
 import 'story_extras.dart';
+import '../chat/link_router.dart' show openLink;
 import '../chat/message_content.dart';
+import '../../state/td_stream_server.dart';
 
 bool _hasUnread(td.ChatActiveStories stories) => stories.stories.any((s) => s.storyId > stories.maxReadStoryId);
 
@@ -205,7 +207,7 @@ class StoryViewer extends ConsumerStatefulWidget {
   ConsumerState<StoryViewer> createState() => _StoryViewerState();
 }
 
-class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProviderStateMixin {
+class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final TelegramAccount _account = ref.read(accountProvider);
   late int _chatIndex = widget.initialIndex;
   int _storyIndex = 0;
@@ -219,23 +221,44 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
   int? _openedStoryId;
   final _reply = TextEditingController();
   final _replyFocus = FocusNode();
+  // Holding hides the header and reply bar, like Telegram; the sound choice lasts for the whole viewer.
+  bool _holding = false;
+  bool _muted = false;
+  // Pauses that must all end before playback resumes (holding, a menu, the keyboard, the app in background).
+  bool _backgrounded = false;
 
   static const _photoDuration = Duration(seconds: 6);
+  // Next story's first megabyte is fetched ahead so it starts without a spinner.
+  static const _preloadBytes = 1 << 20;
 
   td.ChatActiveStories get _entry => widget.feed[_chatIndex];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _replyFocus.addListener(() => _replyFocus.hasFocus ? _pause() : _resume());
-    // Start at the first unread story of the chat, like Telegram.
-    final firstUnread = _entry.stories.indexWhere((s) => s.storyId > _entry.maxReadStoryId);
-    _storyIndex = firstUnread < 0 ? 0 : firstUnread;
+    _storyIndex = _firstUnread(_entry);
     unawaited(_load());
+  }
+
+  /// Telegram opens a chat at its first unseen story.
+  static int _firstUnread(td.ChatActiveStories entry) {
+    final index = entry.stories.indexWhere((s) => s.storyId > entry.maxReadStoryId);
+    return index < 0 ? 0 : index;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final background = state != AppLifecycleState.resumed;
+    if (background == _backgrounded) return;
+    _backgrounded = background;
+    background ? _pause() : _resume();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _closeCurrent();
     _reply.dispose();
     _replyFocus.dispose();
@@ -310,6 +333,7 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
       setState(() => _story = story);
       unawaited(_startMusic(story));
       await _start(story);
+      unawaited(_preloadNext());
     } on TdException catch (error) {
       if (mounted) setState(() => _error = error.message);
     }
@@ -318,25 +342,18 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
   Future<void> _start(td.Story story) async {
     switch (story.content) {
       case td.StoryContentVideo(:final video):
-        final path = await _account.downloadFile(video.video.id, priority: 32);
-        if (!mounted || path == null || _story?.id != story.id) return;
-        final controller = VideoPlayerController.file(File(path));
-        try {
-          await controller.initialize();
-        } on Object catch (error) {
-          await controller.dispose();
-          if (mounted) setState(() => _error = '$error');
-          return;
-        }
+        final controller = await _openVideo(story, video.video);
+        if (controller == null) return;
         if (!mounted || _story?.id != story.id) {
           await controller.dispose();
           return;
         }
         VideoFocus.attach(controller);
+        await controller.setVolume(_muted ? 0 : 1);
+        // The bar follows the player, so buffering stalls it instead of skipping the end of the story.
+        controller.addListener(() => _followVideo(controller));
         setState(() => _video = controller);
-        _progress.duration = controller.value.duration > Duration.zero ? controller.value.duration : _photoDuration;
-        await controller.play();
-        _progress.forward(from: 0);
+        if (!_paused) await controller.play();
       case td.StoryContentPhoto(:final photo):
         final size = bestPhotoSize(photo, target: 1280);
         if (size != null) await _account.downloadFile(size.photo.id, priority: 32);
@@ -349,12 +366,87 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
     }
   }
 
+  /// Streams the story while it downloads (TdStreamServer); falls back to the whole file.
+  Future<VideoPlayerController?> _openVideo(td.Story story, td.File file) async {
+    Future<VideoPlayerController?> open(VideoPlayerController controller) async {
+      try {
+        await controller.initialize();
+        return controller;
+      } on Object catch (error) {
+        debugPrint('story video failed: $error');
+        await controller.dispose();
+        return null;
+      }
+    }
+
+    if (!file.local.isDownloadingCompleted) {
+      final streamed = await open(VideoPlayerController.networkUrl(await TdStreamServer.instance.urlFor(_account, file.id)));
+      if (streamed != null) return streamed;
+    }
+    final path = await _account.downloadFile(file.id, priority: 32);
+    if (!mounted || path == null || _story?.id != story.id) return null;
+    final controller = await open(VideoPlayerController.file(File(path)));
+    if (controller == null && mounted) setState(() => _error = 'VIDEO_FAILED');
+    return controller;
+  }
+
+  void _followVideo(VideoPlayerController controller) {
+    if (_video != controller) return;
+    final value = controller.value;
+    final total = value.duration.inMilliseconds;
+    if (total <= 0) return;
+    // Below 1: reaching the upper bound would also fire _onProgressStatus and skip a story.
+    _progress.value = (value.position.inMilliseconds / total).clamp(0.0, 0.999);
+    if (value.isCompleted || value.position.inMilliseconds >= total - 80 && !value.isPlaying && !_paused) _next();
+  }
+
+  bool get _paused => _holding || _backgrounded || _replyFocus.hasFocus;
+
+  /// Fetches the next story's media ahead at low priority (a photo whole, a video's first megabyte).
+  Future<void> _preloadNext() async {
+    final (chat, story) = _storyIndex + 1 < _entry.stories.length
+        ? (_chatIndex, _storyIndex + 1)
+        : (_chatIndex + 1 < widget.feed.length ? (_chatIndex + 1, _firstUnread(widget.feed[_chatIndex + 1])) : (-1, -1));
+    if (chat < 0) return;
+    final entry = widget.feed[chat];
+    try {
+      final next = await _account.send<td.Story>(td.GetStory(storyPosterChatId: entry.chatId, storyId: entry.stories[story].storyId, onlyLocal: false));
+      final file = switch (next.content) {
+        td.StoryContentPhoto(:final photo) => bestPhotoSize(photo, target: 1280)?.photo,
+        td.StoryContentVideo(:final video) => video.video,
+        _ => null,
+      };
+      if (file == null || file.local.isDownloadingCompleted) return;
+      final limit = next.content is td.StoryContentVideo ? _preloadBytes : 0;
+      await _account.send<td.File>(td.DownloadFile(fileId: file.id, priority: 1, offset: 0, limit: limit, synchronous: false));
+    } on TdException catch (error) {
+      debugPrint('story preload skipped: $error');
+    }
+  }
+
+  void _nextChat() {
+    if (_chatIndex + 1 >= widget.feed.length) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _chatIndex++;
+    _storyIndex = _firstUnread(_entry);
+    unawaited(_load());
+  }
+
+  void _previousChat() {
+    if (_chatIndex == 0) return;
+    _chatIndex--;
+    _storyIndex = _firstUnread(_entry);
+    unawaited(_load());
+  }
+
   void _next() {
     if (_storyIndex + 1 < _entry.stories.length) {
       _storyIndex++;
     } else if (_chatIndex + 1 < widget.feed.length) {
       _chatIndex++;
-      _storyIndex = 0;
+      _storyIndex = _firstUnread(_entry);
     } else {
       Navigator.of(context).maybePop();
       return;
@@ -369,7 +461,7 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
       _chatIndex--;
       _storyIndex = widget.feed[_chatIndex].stories.length - 1;
     } else {
-      _progress.forward(from: 0);
+      if (_video == null && _story != null) _progress.forward(from: 0);
       unawaited(_video?.seekTo(Duration.zero));
       return;
     }
@@ -400,10 +492,17 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
   }
 
   void _resume() {
-    if (_story == null) return;
-    _progress.forward();
+    if (_story == null || _paused) return;
+    // Video stories move the bar from the player's position (_followVideo).
+    if (_video == null) _progress.forward();
     unawaited(_video?.play());
     unawaited(_music?.play());
+  }
+
+  void _toggleMute() {
+    setState(() => _muted = !_muted);
+    unawaited(_video?.setVolume(_muted ? 0 : 1));
+    unawaited(_music?.setVolume(_muted ? 0 : 1));
   }
 
   Widget _content() {
@@ -469,15 +568,28 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
             _next();
           }
         },
-        onLongPressStart: (_) => _pause(),
-        onLongPressEnd: (_) => _resume(),
+        onLongPressStart: (_) {
+          setState(() => _holding = true);
+          _pause();
+        },
+        onLongPressEnd: (_) {
+          setState(() => _holding = false);
+          _resume();
+        },
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) > 300) Navigator.of(context).maybePop();
+        },
+        // Swipe sideways to the next or previous person, as in Telegram.
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0;
+          if (velocity < -300) _nextChat();
+          if (velocity > 300) _previousChat();
         },
         child: Stack(
           fit: StackFit.expand,
           children: [
             _content(),
+            if (!_holding)
             SafeArea(
               child: Column(
                 children: [
@@ -521,6 +633,12 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (story != null && (story.content is td.StoryContentVideo || story.music != null))
+                          IconButton(
+                            tooltip: s.t(_muted ? 'unmute' : 'mute'),
+                            icon: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white),
+                            onPressed: _toggleMute,
+                          ),
                         if (story != null)
                           IconButton(
                             icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
@@ -546,6 +664,17 @@ class _StoryViewerState extends ConsumerState<StoryViewer> with SingleTickerProv
                   // Place stickers: tap to see other public stories from the same place.
                   if (story != null)
                     Wrap(spacing: 6, children: [
+                      for (final area in story.areas)
+                        if (area.type case td.StoryAreaTypeLink(:final url))
+                          ActionChip(
+                            avatar: const Icon(Icons.link_rounded, size: 16),
+                            label: Text(Uri.tryParse(url)?.host ?? url, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onPressed: () async {
+                              _pause();
+                              await openLink(context, url);
+                              if (mounted) _resume();
+                            },
+                          ),
                       for (final area in story.areas)
                         if (switch (area.type) { td.StoryAreaTypeVenue() || td.StoryAreaTypeLocation(address: _?) => true, _ => false })
                           ActionChip(

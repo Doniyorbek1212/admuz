@@ -26,12 +26,14 @@ sealed class AttachChoice {
 
 /// Photos/videos picked in the sheet's gallery, sent as albums (or as files without compression).
 class AttachMedia extends AttachChoice {
-  const AttachMedia({required this.media, required this.caption, this.asFiles = false, this.silent = false});
+  const AttachMedia({required this.media, required this.caption, this.asFiles = false, this.silent = false, this.beforeAfter = false});
 
   final List<PickedMedia> media;
   final String caption;
   final bool asFiles;
   final bool silent;
+  /// Two photos shown as a before/after comparison slider (before_after.dart).
+  final bool beforeAfter;
 }
 
 /// One of the sheet's other actions: camera, record_video, system_gallery, file, location, article, poll, checklist,
@@ -150,7 +152,7 @@ class _AttachSheetState extends State<_AttachSheet> {
     if (send == true) await _send();
   }
 
-  Future<void> _send({bool? asFiles, bool silent = false}) async {
+  Future<void> _send({bool? asFiles, bool silent = false, bool beforeAfter = false}) async {
     setState(() => _sending = true);
     final media = <PickedMedia>[];
     for (final asset in _selection.selected) {
@@ -167,7 +169,7 @@ class _AttachSheetState extends State<_AttachSheet> {
       ));
     }
     if (!mounted) return;
-    Navigator.pop(context, AttachMedia(media: media, caption: _selection.caption.text.trim(), asFiles: asFiles ?? widget.asFiles, silent: silent));
+    Navigator.pop(context, AttachMedia(media: media, caption: _selection.caption.text.trim(), asFiles: asFiles ?? widget.asFiles, silent: silent, beforeAfter: beforeAfter));
   }
 
   Future<void> _sendOptions() async {
@@ -189,11 +191,17 @@ class _AttachSheetState extends State<_AttachSheet> {
               title: Text(s.t('send_silent')),
               onTap: () => Navigator.pop(context, 'silent'),
             ),
+            if (_selection.selected.length == 2 && _selection.selected.every((a) => a.type == AssetType.image))
+              ListTile(
+                leading: const Icon(Icons.compare_rounded),
+                title: Text(s.t('send_before_after')),
+                onTap: () => Navigator.pop(context, 'before_after'),
+              ),
           ],
         ),
       ),
     );
-    if (choice != null && mounted) await _send(asFiles: choice == 'files', silent: choice == 'silent');
+    if (choice != null && mounted) await _send(asFiles: choice == 'files', silent: choice == 'silent', beforeAfter: choice == 'before_after');
   }
 
   @override
@@ -484,13 +492,13 @@ class _AttachSheetState extends State<_AttachSheet> {
               child: Badge(
                 label: Text('${_selection.selected.length}'),
                 backgroundColor: primary,
+                // No tooltip: its long press would swallow the one that opens the send options.
                 child: FloatingActionButton.small(
                   heroTag: null,
-                  tooltip: s.t('send'),
                   onPressed: _sending ? null : _send,
                   child: _sending
                       ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.send_rounded),
+                      : Icon(Icons.send_rounded, semanticLabel: s.t('send')),
                 ),
               ),
             ),

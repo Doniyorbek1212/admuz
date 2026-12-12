@@ -97,6 +97,8 @@ void main() {
         'chat_defaults', 'dictate', 'fragment', 'wallet_keep',
       // Placeholder of speech_model_body.
       'mb',
+      // Chat menu value for party mode.
+      'party',
         // Wallet ledger kinds, payment method and history filter values.
         'badge', 'bonus', 'in', 'out', 'payme', 'refund', 'topup',
         // Online games: socket message fields, game kinds and sides, result-dialog choices, placeholders.

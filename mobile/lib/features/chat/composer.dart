@@ -41,6 +41,8 @@ import '../settings/business_settings.dart';
 import 'composer_panels.dart';
 import 'composer_suggestions.dart';
 import 'contact_picker.dart';
+import '../profile/group_rules.dart' show confirmGroupRules, loadGroupRules;
+import 'before_after.dart' show withBeforeAfterMarker;
 import 'dictation.dart';
 import 'file_sheet.dart';
 import 'location_picker.dart';
@@ -860,6 +862,7 @@ class ComposerState extends ConsumerState<Composer> {
       }
       return;
     }
+    final caption = pick.beforeAfter ? withBeforeAfterMarker(pick.caption) : pick.caption;
     for (var start = 0; start < pick.media.length; start += 10) {
       final batch = pick.media.sublist(start, min(pick.media.length, start + 10));
       final covers = await Future.wait([for (final m in batch) m.isVideo ? videoThumbnail(m.path) : Future<td.InputThumbnail?>.value()]);
@@ -870,8 +873,8 @@ class ComposerState extends ConsumerState<Composer> {
               for (final (i, m) in batch.indexed)
                 m.isVideo
                     ? videoContent(m.path,
-                        caption: start + i == 0 ? pick.caption : '', width: m.width, height: m.height, duration: m.duration, thumbnail: covers[i])
-                    : photoContent(m.path, caption: start + i == 0 ? pick.caption : '', width: m.width, height: m.height),
+                        caption: start + i == 0 ? caption : '', width: m.width, height: m.height, duration: m.duration, thumbnail: covers[i])
+                    : photoContent(m.path, caption: start + i == 0 ? caption : '', width: m.width, height: m.height),
             ],
             replyToId: start == 0 ? replyId : null,
             silent: pick.silent,
@@ -1384,7 +1387,13 @@ class ComposerState extends ConsumerState<Composer> {
         (account.isChannel(chat) || account.isGroup(chat))) {
       return _BottomAction(
         label: s.t(account.isChannel(chat) ? 'join_channel' : 'join_group'),
-        onTap: () => joinChatChecked(context, account, td.JoinChat(chatId: chat.id)),
+        onTap: () async {
+          // Groups whose admins ask newcomers to accept the rules show them first (group_rules.dart).
+          final rules = account.isGroup(chat) ? await loadGroupRules(account, chat) : null;
+          if (!context.mounted) return;
+          if (rules != null && rules.askToAccept && !await confirmGroupRules(context, chat.title, rules)) return;
+          if (context.mounted) await joinChatChecked(context, account, td.JoinChat(chatId: chat.id));
+        },
       );
     }
     if (!account.canSendMessages(chat)) {

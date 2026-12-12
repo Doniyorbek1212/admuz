@@ -34,6 +34,7 @@ import '../../widgets/custom_emoji.dart';
 import '../../widgets/map_thumbnail.dart';
 import '../home/home_screen.dart';
 import '../search/search_screen.dart';
+import 'before_after.dart';
 import 'dictation.dart' show ensureSpeechModel;
 import '../settings/misc_extras.dart' show RecognizedSpeechText, SpeechRatingRow;
 import 'widget_message.dart';
@@ -1727,6 +1728,7 @@ class AlbumGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isBeforeAfter(messages)) return BeforeAfterView(album: messages, maxWidth: maxWidth);
     final media = messages.where((m) => m.content is td.MessagePhoto || m.content is td.MessageVideo).toList();
     if (media.length != messages.length) {
       // Document / audio albums are a plain vertical list.

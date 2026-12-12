@@ -48,6 +48,7 @@ import 'message_bubble.dart';
 import 'message_content.dart';
 import '../calls/conference_calls.dart' show PendingBotMessageBar;
 import 'message_tools.dart';
+import 'party_mode.dart';
 import 'screen_effects.dart';
 import 'message_extras.dart';
 import 'scheduled_screen.dart';
@@ -106,6 +107,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   int? _seenMarkupId;
   final _composerKey = GlobalKey<ComposerState>();
   final _effectsKey = GlobalKey<ScreenEffectsOverlayState>();
+  Color _partyTint = partyTints.first;
   late final OpenChatNotifier _openChat = ref.read(openChatProvider.notifier);
 
   /// Where the last click/tap landed: desktop context menus open there.
@@ -133,13 +135,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         // Channel posts are announcements, not a conversation: a "rahmat" in one should not rain hearts.
         final chat = _account.chats[widget.chatId];
         if (chat != null && _account.isChannel(chat)) return;
+        final party = chat != null && _partyOn(chat);
         switch (message.content) {
           case td.MessageText(:final text):
-            _playEffect(effectForText(text.text));
+            _playEffect(partyToggleOf(message) == true ? ScreenEffect.confetti : effectForText(text.text));
           // A lone emoji is sent as an animated one, not as text.
           case td.MessageAnimatedEmoji(:final emoji):
-            _playEffect(effectForText(emoji));
+            _playEffect(effectForText(emoji) ?? (party ? partyEffectForEmoji(emoji) : null));
         }
+        if (partyToggleOf(message) != null && mounted) setState(() {});
       })
       ..onInteractionChanged = ((before, after) => _playEffect(effectForNewReaction(before, after)));
     _scroll.addListener(_onScroll);
@@ -193,6 +197,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final pinned = await _account.pinnedMessage(widget.chatId);
     if (mounted) setState(() => _pinned = pinned);
   }
+
+  /// Party mode (party_mode.dart) runs in groups while the newest party message is a recent start.
+  bool _partyOn(td.Chat chat) => _account.isGroup(chat) && !_account.isChannel(chat) && isPartyActive(_history.messages, DateTime.now());
 
   void _playEffect(ScreenEffect? effect) {
     if (effect == null || ref.read(powerSavingProvider)) return;
@@ -739,6 +746,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Phones: the header is pills floating over the chat, so the chat runs under them up to the status bar.
     final floating = !selecting && _floatingHeader;
     final headerInset = floating ? MediaQuery.paddingOf(context).top + _floatingBarHeight : 0.0;
+    final party = _partyOn(chat);
     final topBars = [
       const PlaybackBar(),
       if (chat.videoChat.groupCallId != 0) VideoChatBar(chat: chat),
@@ -773,8 +781,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 child: Stack(
                   children: [
                     // shortcut: the extra inset assumes a one-line pinned bar; other top bars may cover the oldest message.
+                    if (party) Positioned.fill(child: PartyBackdrop(tint: _partyTint)),
                     _messageList(chat, topInset: headerInset + (floating && _pinned != null ? 60 : 0)),
                     ScreenEffectsOverlay(key: _effectsKey),
+                    if (party && !selecting)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 12,
+                        child: Center(
+                          child: PartyBar(
+                            tint: _partyTint,
+                            onBurst: (emoji) => guard(context, () => _account.sendText(chat.id, emoji)),
+                            onTint: (color) => setState(() => _partyTint = color),
+                            onEnd: () => guard(context, () => _account.sendText(chat.id, partyEndText(s))),
+                          ),
+                        ),
+                      ),
                     if (floating) Positioned(top: headerInset, left: 0, right: 0, child: Column(mainAxisSize: MainAxisSize.min, children: topBars)),
                     if (replyKeyboard != null && !selecting)
                       Positioned(
@@ -1075,6 +1098,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             s.t(chat.defaultDisableNotification ? 'silent_default_off' : 'silent_default_on')),
         if (_pinned != null && _canUnpinAll(chat)) item('unpin_all', Icons.push_pin_outlined, s.t('unpin_all')),
         if (chat.hasScheduledMessages) item('scheduled', Icons.schedule_rounded, s.t('scheduled_messages')),
+        if (account.isGroup(chat) && !account.isChannel(chat))
+          item('party', Icons.celebration_rounded, s.t(_partyOn(chat) ? 'party_end' : 'party_mode')),
         item('wallpaper', Icons.wallpaper_rounded, s.t('chat_background')),
         item('clear', Icons.cleaning_services_rounded, s.t('clear_history')),
         item('delete', Icons.delete_outline_rounded, s.t(account.privateUser(chat) != null ? 'delete_chat' : 'leave'), color: error),
@@ -1097,6 +1122,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (user != null) await startTelegramCall(context, user.id, video: true);
       case 'video_chat':
         await startVideoChat(context, account, chat);
+      case 'party':
+        if (_partyOn(chat)) {
+          await guard(context, () => account.sendText(chat.id, partyEndText(s)));
+        } else if (await confirmPartyStart(context) && mounted) {
+          await guard(context, () => account.sendText(chat.id, partyStartText(s)));
+        }
       case 'search':
         final id = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => ChatSearchScreen(chatId: chat.id)));
         if (id != null && mounted) await _jumpTo(id);

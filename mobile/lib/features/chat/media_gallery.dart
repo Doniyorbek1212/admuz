@@ -11,6 +11,7 @@ import 'package:tdlib_ex/td_api.dart' as td;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import 'media_notes.dart';
 import '../../core/formatters.dart';
 import '../../core/tdlib/td_client.dart';
 import '../../core/theme.dart';
@@ -434,6 +435,8 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
   td.VideoMessageAdvertisement? _ad;
   bool _adClosable = false;
   final List<Timer> _adTimers = [];
+  // Replies pinned to moments of this video (media_notes.dart).
+  List<MediaNote> _notes = const [];
 
   td.File? get _file => mediaFileOf(widget.message);
 
@@ -447,6 +450,21 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
     // Videos stream while they download, like Telegram (TdStreamServer fetches the part being watched); GIF loops are
     // small and download whole.
     if (file != null && !file.local.isDownloadingCompleted && _loop) unawaited(ref.read(accountProvider).downloadFile(file.id, priority: 32));
+    if (widget.message.content is td.MessageVideo) unawaited(_loadNotes());
+  }
+
+  Future<void> _loadNotes() async {
+    final notes = await loadMediaNotes(ref.read(accountProvider), widget.message);
+    if (mounted) setState(() => _notes = notes);
+  }
+
+  Future<void> _addNote(VideoPlayerController controller) async {
+    final wasPlaying = controller.value.isPlaying;
+    await controller.pause();
+    if (!mounted) return;
+    final sent = await addMediaNote(context, ref.read(accountProvider), widget.message, controller.value.position);
+    if (sent) await _loadNotes();
+    if (wasPlaying && mounted) await controller.play();
   }
 
   @override
@@ -748,7 +766,10 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
             final position = value.position.inMilliseconds.clamp(0, total > 0 ? total : 0);
             final buffered = value.buffered.isEmpty ? 0 : value.buffered.last.end.inMilliseconds;
             final loaded = max((total * downloaded).round(), buffered).clamp(0, total > 0 ? total : 0);
-            return Row(
+            final account = ref.read(accountProvider);
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              MediaNotesStrip(notes: _notes, position: value.position, onSeek: controller.seekTo, senderName: account.senderName),
+              Row(
               children: [
                 Expanded(
                   child: Slider(
@@ -762,13 +783,20 @@ class _GalleryVideoState extends ConsumerState<_GalleryVideo> with WidgetsBindin
                   ),
                 ),
                 Text('${formatDuration(value.position)} / ${formatDuration(value.duration)}', style: const TextStyle(color: Colors.white)),
+                if (widget.message.content is td.MessageVideo)
+                  IconButton(
+                    icon: const Icon(Icons.add_comment_outlined, color: Colors.white),
+                    tooltip: s.t('media_note_add'),
+                    onPressed: () => _addNote(controller),
+                  ),
                 IconButton(
                   icon: Icon(_landscape ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, color: Colors.white),
                   tooltip: s.t('fullscreen'),
                   onPressed: _toggleLandscape,
                 ),
               ],
-            );
+            ),
+            ]);
           },
         ),
       ),

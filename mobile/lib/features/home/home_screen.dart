@@ -625,6 +625,9 @@ class _ChatListViewState extends ConsumerState<ChatListView> with AutomaticKeepA
 
   td.ChatList get _list => chatListFromKey(widget.listKey);
 
+  /// The app-bar stack opens the row in whichever folder tab is showing, so every tab carries it.
+  bool get _hasStories => widget.listKey != 'archive' && widget.listKey != 'hidden';
+
   @override
   void initState() {
     super.initState();
@@ -661,7 +664,7 @@ class _ChatListViewState extends ConsumerState<ChatListView> with AutomaticKeepA
     final list = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.metrics.extentAfter < 800) _loadMore();
-        if (widget.listKey == 'main') _toggleStories(notification);
+        if (_hasStories) _toggleStories(notification);
         return false;
       },
       child: ListView.builder(
@@ -676,7 +679,7 @@ class _ChatListViewState extends ConsumerState<ChatListView> with AutomaticKeepA
         },
       ),
     );
-    if (widget.listKey != 'main') return list;
+    if (!_hasStories) return list;
     final storiesOpen = ref.watch(storiesExpandedProvider);
     return Column(
       children: [

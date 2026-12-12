@@ -13,6 +13,7 @@ import '../settings/privacy_screen.dart' show promptText;
 import '../chat/location_picker.dart';
 import '../settings/stars_extras.dart' show setGroupMessagePrice, setUnrestrictBoostCount;
 import 'community_screen.dart';
+import 'group_rules.dart';
 import 'profile_more.dart';
 import 'user_profile_extras.dart';
 
@@ -119,6 +120,18 @@ class _SupergroupSettingsScreenState extends ConsumerState<SupergroupSettingsScr
               tile('forum', 'topics_mode', 'topics_mode_hint', value('forum', group.isForum),
                   (on) => account.send<td.Ok>(td.ToggleSupergroupIsForum(supergroupId: id, isForum: on, hasForumTabs: false, hasForumSidebar: false))),
           ],
+          if (!group.isChannel && canChangeInfo && full != null)
+            ListTile(
+              leading: const Icon(Icons.rule_rounded, color: Colors.orange),
+              title: Text(s.t('group_rules')),
+              trailing: Text('${parseGroupRules(full.description).rules.length}'),
+              onTap: () async {
+                final saved = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(builder: (_) => GroupRulesScreen(account: account, chat: chat, description: full.description)),
+                );
+                if (saved == true) await _loadFull();
+              },
+            ),
           // Telegram offers join approval only where people can join without an invite link.
           if (canRestrict && !group.isChannel && (group.hasLinkedChat || (group.usernames?.activeUsernames.isNotEmpty ?? false)))
             tile('join_request', 'approve_new_members', 'approve_new_members_hint', value('join_request', group.joinByRequest),
