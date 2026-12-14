@@ -8,6 +8,7 @@ import 'package:tdlib_ex/td_api.dart' as td;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/link_safety.dart';
+import '../../core/store_rules.dart';
 import '../../core/tdlib/td_client.dart';
 import '../../l10n/strings.dart';
 import '../../state/actions.dart';
@@ -317,7 +318,7 @@ Future<String> payInputInvoice(BuildContext context, TelegramAccount account, td
       }
       if (result.success) showToast(context, s.t('payment_done'));
       return result.success ? 'paid' : 'failed';
-    case td.PaymentFormTypeRegular() && final regular:
+    case td.PaymentFormTypeRegular() && final regular when !storeBlocksCardInvoices:
       return payRegularInvoice(context, account, invoice, form, regular);
     default:
       showToast(context, s.t('payment_card_unsupported'));

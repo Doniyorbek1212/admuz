@@ -22,4 +22,8 @@ bool get storeBlocksWalletSpending => storeBlocksExternalPayments && !storeBilli
 /// (the owner's choice, against Play's payments policy for digital goods). iOS keeps In-App Purchase only.
 bool get storeOffersCardReceipt => Platform.isAndroid && _store == 'play';
 
+/// App Review rejected 1.1.24 (guideline 2.5.19) for card payments outside In-App Purchase: Telegram bot
+/// invoices paid with a saved card or the provider's web form. iOS pays bot invoices with Stars only.
+bool get storeBlocksCardInvoices => Platform.isIOS;
+
 const _store = String.fromEnvironment('STORE');
