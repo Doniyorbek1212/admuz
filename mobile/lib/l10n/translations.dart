@@ -260,7 +260,7 @@ const _uz = <String, String>{
   'share_phone_title': 'Raqamni ulashish', 'share_phone_text': '{bot} telefon raqamingizni so\'ramoqda. Ulashilsinmi?',
   'share_location_title': 'Joylashuvni ulashish', 'share_location_text': '{bot} joylashuvingizni so\'ramoqda. Ulashilsinmi?',
   'pay': "To'lash", 'test_invoice': '(test)', 'stars_pay_confirm': '{bot} uchun {count} ⭐ Telegram Stars to\'lansinmi?',
-  'payment_done': "To'lov amalga oshirildi", 'payment_card_unsupported': "Karta orqali to'lov hozircha qo'llab-quvvatlanmaydi. Telegram Stars bilan to'lang yoki rasmiy Telegram ilovasidan foydalaning.",
+  'payment_done': "To'lov amalga oshirildi", 'payment_card_unsupported': "Karta orqali to'lov hozircha qo'llab-quvvatlanmaydi. Telegram Stars bilan to'lang yoki rasmiy Telegram ilovasidan foydalaning.", 'payment_card_unsupported_ios': "Bu hisobni ilovada to'lab bo'lmaydi. Faqat Telegram Stars hisoblari qo'llab-quvvatlanadi.",
   // topics, stories, scheduling
   'topics_one': '{n} mavzu', 'topics_many': '{n} mavzu', 'view_as_messages': "Xabarlar ko'rinishida",
   'my_story': 'Mening hikoyam', 'story_unsupported': "Bu hikoya turi qo'llab-quvvatlanmaydi",
@@ -2221,7 +2221,7 @@ const _ru = <String, String>{
   'share_phone_title': 'Поделиться номером', 'share_phone_text': '{bot} запрашивает ваш номер телефона. Поделиться?',
   'share_location_title': 'Поделиться геопозицией', 'share_location_text': '{bot} запрашивает вашу геопозицию. Поделиться?',
   'pay': 'Оплатить', 'test_invoice': '(тест)', 'stars_pay_confirm': 'Оплатить {count} ⭐ Telegram Stars для {bot}?',
-  'payment_done': 'Оплата прошла', 'payment_card_unsupported': 'Оплата картой пока не поддерживается. Оплатите звёздами Telegram или используйте официальное приложение Telegram.',
+  'payment_done': 'Оплата прошла', 'payment_card_unsupported': 'Оплата картой пока не поддерживается. Оплатите звёздами Telegram или используйте официальное приложение Telegram.', 'payment_card_unsupported_ios': 'Этот счёт нельзя оплатить в приложении. Поддерживаются только счета в Telegram Stars.',
   // topics, stories, scheduling
   'topics_one': '{n} тема', 'topics_few': '{n} темы', 'topics_many': '{n} тем', 'view_as_messages': 'Показать как сообщения',
   'my_story': 'Моя история', 'story_unsupported': 'Этот тип истории не поддерживается',
@@ -4184,7 +4184,7 @@ const _en = <String, String>{
   'share_phone_title': 'Share phone number', 'share_phone_text': '{bot} is asking for your phone number. Share it?',
   'share_location_title': 'Share location', 'share_location_text': '{bot} is asking for your location. Share it?',
   'pay': 'Pay', 'test_invoice': '(test)', 'stars_pay_confirm': 'Pay {count} ⭐ Telegram Stars to {bot}?',
-  'payment_done': 'Payment completed', 'payment_card_unsupported': 'Card payments are not supported yet. Pay with Telegram Stars or use the official Telegram app.',
+  'payment_done': 'Payment completed', 'payment_card_unsupported': 'Card payments are not supported yet. Pay with Telegram Stars or use the official Telegram app.', 'payment_card_unsupported_ios': 'This invoice can\'t be paid in the app. Only Telegram Stars invoices are supported.',
   // topics, stories, scheduling
   'topics_one': '{n} topic', 'topics_many': '{n} topics', 'view_as_messages': 'View as messages',
   'my_story': 'My story', 'story_unsupported': 'This story type is not supported',

@@ -321,7 +321,7 @@ Future<String> payInputInvoice(BuildContext context, TelegramAccount account, td
     case td.PaymentFormTypeRegular() && final regular when !storeBlocksCardInvoices:
       return payRegularInvoice(context, account, invoice, form, regular);
     default:
-      showToast(context, s.t('payment_card_unsupported'));
+      showToast(context, s.t(storeBlocksCardInvoices ? 'payment_card_unsupported_ios' : 'payment_card_unsupported'));
       return 'failed';
   }
 }
