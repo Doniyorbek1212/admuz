@@ -101,6 +101,7 @@ jobs:
           # Signing happens in the archive step with the API key; config-only must not look for local certificates.
           flutter build ios --release --config-only --no-codesign \
             --build-name="$version" --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=STORE=appstore \
             --dart-define=SADO_API_URL=https://uzaromessenger.uz \
             --dart-define=TG_API_ID="$TG_API_ID" \
             --dart-define=TG_API_HASH="$TG_API_HASH"
@@ -147,6 +148,10 @@ jobs:
             -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Runner.xcarchive"
+
+      # App Review 2.5.19 rejects payment code outside In-App Purchase even when no screen shows it.
+      - name: Check for payments outside In-App Purchase
+        run: python3 tool/check_store_binary.py "$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
 
       - name: Export and upload
         run: |

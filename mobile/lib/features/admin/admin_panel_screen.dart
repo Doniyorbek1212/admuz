@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/store_rules.dart';
 import '../../core/api/market_models.dart';
 import '../../core/api/sado_api.dart';
 import '../../l10n/strings.dart';
@@ -252,7 +253,7 @@ class _AdsQueueState extends ConsumerState<_AdsQueue> with AutomaticKeepAliveCli
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: Row(
           children: [
-            if (ad.hasReceipt)
+            if (externalPaymentsCompiled && ad.hasReceipt)
               TextButton.icon(onPressed: () => _showReceipt(ad), icon: const Icon(Icons.receipt_long_rounded), label: Text(s.t('admin_receipt'))),
             const Spacer(),
             OutlinedButton(

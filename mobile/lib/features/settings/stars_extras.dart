@@ -324,7 +324,7 @@ class _ChatBoostsScreenState extends ConsumerState<ChatBoostsScreen> {
                   ),
               ],
               // What a Premium giveaway for this chat would cost (bought through Telegram's bot or store).
-              if (!storeBlocksExternalPayments)
+              if (externalPaymentsCompiled && !storeBlocksExternalPayments)
                 FutureBuilder<td.PremiumGiveawayPaymentOptions>(
                   future: _account.send<td.PremiumGiveawayPaymentOptions>(td.GetPremiumGiveawayPaymentOptions(boostedChatId: widget.chatId)),
                   builder: (context, snapshot) {
@@ -500,7 +500,7 @@ class PremiumCatalogSection extends ConsumerWidget {
             trailing: Text('${limit.defaultValue} → ${limit.premiumValue}', style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
       ],
-      if (!storeBlocksExternalPayments)
+      if (externalPaymentsCompiled && !storeBlocksExternalPayments)
         FutureBuilder<td.PremiumGiftPaymentOptions>(
           future: account.send<td.PremiumGiftPaymentOptions>(const td.GetPremiumGiftPaymentOptions()),
           builder: (context, snapshot) {
@@ -566,7 +566,7 @@ class StarOptionsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (storeBlocksExternalPayments) return const SizedBox.shrink();
+    if (!externalPaymentsCompiled || storeBlocksExternalPayments) return const SizedBox.shrink();
     final s = context.s;
     final account = ref.watch(accountProvider);
     return FutureBuilder<List<(String, int, int)>>(

@@ -151,7 +151,7 @@ class PremiumInfoScreen extends ConsumerWidget {
           const PremiumCatalogSection(),
           // Telegram's own Premium bot (name from the app config) also sells and gifts Premium; a store build
           // may not point to it (outside payment for a digital good).
-          if (!storeBlocksExternalPayments) FutureBuilder<Object?>(
+          if (externalPaymentsCompiled && !storeBlocksExternalPayments) FutureBuilder<Object?>(
             future: appConfigValue(ref.read(accountProvider), 'premium_bot_username'),
             builder: (context, snapshot) => switch (snapshot.data) {
               final String bot when bot.isNotEmpty => SettingsGroup(children: [
@@ -168,7 +168,7 @@ class PremiumInfoScreen extends ConsumerWidget {
           const PremiumServerSection(),
         ],
       ),
-      bottomNavigationBar: isPremium || storeBlocksExternalPayments
+      bottomNavigationBar: isPremium || !externalPaymentsCompiled || storeBlocksExternalPayments
           ? null
           : _BuyButton(
               label: s.t('premium_subscribe'),
@@ -221,7 +221,7 @@ class StarsScreen extends ConsumerWidget {
               ]),
             ),
             Center(child: Text(s.t('stars_balance'), style: TextStyle(color: Theme.of(context).hintColor))),
-            if (!storeBlocksExternalPayments) ...[
+            if (externalPaymentsCompiled && !storeBlocksExternalPayments) ...[
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: FilledButton(onPressed: () => openUsername(context, ref, 'PremiumBot'), child: Text(s.t('stars_buy'))),
@@ -307,7 +307,7 @@ class BusinessInfoScreen extends ConsumerWidget {
               label: s.t('biz_setup'),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BusinessSettingsScreen())),
             )
-          : storeBlocksExternalPayments
+          : !externalPaymentsCompiled || storeBlocksExternalPayments
               ? null
               : _BuyButton(label: s.t('premium_subscribe'), onPressed: () => openUsername(context, ref, 'PremiumBot')),
     );

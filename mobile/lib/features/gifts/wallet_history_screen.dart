@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/store_rules.dart';
 import '../../core/api/gift_models.dart';
 import '../../core/api/sado_api.dart';
 import '../../l10n/strings.dart';
@@ -154,7 +155,7 @@ class WalletEntryTile extends ConsumerWidget {
   }
 
   Widget _leading() {
-    if (entry.method == 'payme') {
+    if (externalPaymentsCompiled && entry.method == 'payme') {
       return Container(
         width: 36,
         height: 36,
@@ -182,13 +183,13 @@ class WalletEntryTile extends ConsumerWidget {
   /// What the line was about: how it was paid, or who got the gift.
   String? _detail(Strings s, WidgetRef ref) => switch (entry.kind) {
         'topup' || 'refund' => switch (entry.method) {
-            'payme' => 'Payme',
+            'payme' when externalPaymentsCompiled => 'Payme',
             'google_play' => 'Google Play',
             'app_store' => 'App Store',
-            'telegram_stars' => 'Telegram Stars',
-            'ton' => 'TON',
+            'telegram_stars' when externalPaymentsCompiled => 'Telegram Stars',
+            'ton' when externalPaymentsCompiled => 'TON',
             'ad' => s.t('hub_ads'),
-            _ => s.t('wallet_method_card'),
+            _ => externalPaymentsCompiled ? s.t('wallet_method_card') : null,
           },
         'gift' when entry.toSelf => s.t('wallet_gift_self'),
         'gift' => _recipientName(ref) ?? s.t('wallet_gift_sent'),

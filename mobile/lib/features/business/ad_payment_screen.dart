@@ -205,7 +205,7 @@ class _AdPaymentScreenState extends ConsumerState<AdPaymentScreen> {
             ),
           if (_ad.status == AdStatus.approved && !storeBlocksWalletSpending) _extendSection(context),
           if (_canPayFromWallet) _walletPayment(context),
-          if (_canPay && !_ad.paidFromWallet) _paymentSteps(context),
+          if (externalPaymentsCompiled && _canPay && !_ad.paidFromWallet) _paymentSteps(context),
           if (_ad.status != AdStatus.approved)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

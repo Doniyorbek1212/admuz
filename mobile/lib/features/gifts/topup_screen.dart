@@ -123,8 +123,8 @@ class _TopupScreenState extends ConsumerState<TopupScreen> {
               ),
             if (storeBlocksExternalPayments && storeBillingTopUp) ...[
               StoreTopup(onCredited: _reload),
-              if (storeOffersCardReceipt) _steps(context, wallet, cardOnly: true),
-            ] else if (storeBlocksExternalPayments)
+              if (externalPaymentsCompiled && storeOffersCardReceipt) _steps(context, wallet, cardOnly: true),
+            ] else if (!externalPaymentsCompiled || storeBlocksExternalPayments)
               Padding(padding: const EdgeInsets.all(20), child: Text(s.t('topup_unavailable'), textAlign: TextAlign.center))
             else
               _steps(context, wallet),

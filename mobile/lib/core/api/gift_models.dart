@@ -1,4 +1,5 @@
 import 'market_models.dart';
+import '../store_rules.dart';
 
 /// A gift in the UZARO catalog (/v1/gifts/catalog): an animated WebP/GIF bought from the UZARO balance.
 class GiftItem {
@@ -192,12 +193,12 @@ class Wallet {
         welcomeBonusUzs: j['welcome_bonus_uzs'] as int? ?? 0,
         topupBonusPercent: j['topup_bonus_percent'] as int? ?? 0,
         balanceUzs: j['balance_uzs'] as int? ?? 0,
-        card: j['card'] as String? ?? '',
-        cardHolder: j['card_holder'] as String? ?? '',
+        card: externalPaymentsCompiled ? j['card'] as String? ?? '' : '',
+        cardHolder: externalPaymentsCompiled ? j['card_holder'] as String? ?? '' : '',
         topups: [for (final t in j['topups'] as List? ?? const []) WalletTopup.fromJson(t as Map<String, dynamic>)],
         // Older servers send no history.
         entries: [for (final e in j['entries'] as List? ?? const []) WalletEntry.fromJson(e as Map<String, dynamic>)],
-        payme: j['payme'] as bool? ?? false,
+        payme: externalPaymentsCompiled && (j['payme'] as bool? ?? false),
       );
 
   final int balanceUzs;

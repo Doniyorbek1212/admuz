@@ -2,6 +2,7 @@
 library;
 
 import '../config.dart';
+import '../store_rules.dart';
 
 enum ListingStatus { awaitingPayment, pending, approved, rejected, closed }
 
@@ -636,8 +637,8 @@ class AdsConfig {
   factory AdsConfig.fromJson(Map<String, dynamic> json) => AdsConfig(
         pricePerRegionDay: json['price_per_region_day_uzs'] as int,
         maxDays: json['max_days'] as int,
-        cardNumber: json['card_number'] as String? ?? '',
-        cardHolder: json['card_holder'] as String? ?? '',
+        cardNumber: externalPaymentsCompiled ? json['card_number'] as String? ?? '' : '',
+        cardHolder: externalPaymentsCompiled ? json['card_holder'] as String? ?? '' : '',
         extraShopPrice: json['extra_shop_price_uzs'] as int? ?? 0,
         topicsEnabled: json['topics_enabled'] as bool? ?? true,
       );

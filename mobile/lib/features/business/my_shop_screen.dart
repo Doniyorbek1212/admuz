@@ -121,7 +121,7 @@ class _MyShopScreenState extends ConsumerState<MyShopScreen> {
               padding: const EdgeInsets.only(bottom: 90),
               children: [
                 _header(context, shop),
-                if (needsPayment && !storeBlocksExternalPayments)
+                if (externalPaymentsCompiled && needsPayment && !storeBlocksExternalPayments)
                   SettingsGroup(title: s.t('shop_pay_title'), children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),

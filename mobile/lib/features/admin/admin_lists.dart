@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/store_rules.dart';
 import '../../core/api/market_models.dart';
 import '../../core/api/sado_api.dart';
 import '../../l10n/strings.dart';
@@ -178,7 +179,7 @@ class _AdminShopsQueueState extends ConsumerState<AdminShopsQueue> with Automati
           spacing: 8,
           runSpacing: 4,
           children: [
-            if (shop.hasReceipt)
+            if (externalPaymentsCompiled && shop.hasReceipt)
               TextButton.icon(onPressed: () => showReceipt(context, () => api.adminShopReceipt(shop.id)), icon: const Icon(Icons.receipt_long_rounded), label: Text(s.t('admin_payment'))),
             if (_tab == _ShopTab.pending) ...[
               OutlinedButton(onPressed: () => _reject(shop), style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error), child: Text(s.t('admin_reject'))),

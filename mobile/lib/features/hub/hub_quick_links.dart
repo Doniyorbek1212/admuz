@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/store_rules.dart';
 import '../../core/api/market_models.dart' show resolveMediaUrl;
 import '../../core/api/sado_api.dart';
 import '../../l10n/strings.dart';
@@ -67,8 +68,11 @@ const quickLinkPresets = [
       logo: 'https://play-lh.googleusercontent.com/0u3I6QX-_u6P6ghgBDfJj3IZuaLBdtaz8ruPyLLRaLFJxBUqG4KAjdnz7lDlBHzV7yQSUeWGbspqeeAbQ1ET6A=s180',
       androidPackage: 'uz.kapitalbank.android'),
   QuickLink('MyGov','https://my.gov.uz', logo: 'https://my.gov.uz/logo.png', androidPackage: 'uz.uzinfocom.mygov'),
-  QuickLink('Click', 'https://click.uz', logo: 'https://click.uz/apple-touch-icon.png', androidPackage: 'air.com.ssdsoftwaresolutions.clickuz'),
-  QuickLink('Payme', 'https://payme.uz', logo: 'https://cdn.payme.uz/payme-logos/ico/p/1/apple-touch-icon.png', androidPackage: 'uz.dida.payme'),
+  // Payment services: not offered in the App Store build.
+  if (externalPaymentsCompiled)
+    QuickLink('Click', 'https://click.uz', logo: 'https://click.uz/apple-touch-icon.png', androidPackage: 'air.com.ssdsoftwaresolutions.clickuz'),
+  if (externalPaymentsCompiled)
+    QuickLink('Payme', 'https://payme.uz', logo: 'https://cdn.payme.uz/payme-logos/ico/p/1/apple-touch-icon.png', androidPackage: 'uz.dida.payme'),
   QuickLink('Yandex Go', 'https://go.yandex', logo: 'https://go.yandex/apple-touch-icon-180x180.png', androidPackage: 'ru.yandex.taxi'),
 ];
 

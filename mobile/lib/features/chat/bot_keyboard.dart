@@ -318,10 +318,10 @@ Future<String> payInputInvoice(BuildContext context, TelegramAccount account, td
       }
       if (result.success) showToast(context, s.t('payment_done'));
       return result.success ? 'paid' : 'failed';
-    case td.PaymentFormTypeRegular() && final regular when !storeBlocksCardInvoices:
+    case td.PaymentFormTypeRegular() && final regular when externalPaymentsCompiled && !storeBlocksCardInvoices:
       return payRegularInvoice(context, account, invoice, form, regular);
     default:
-      showToast(context, s.t(storeBlocksCardInvoices ? 'payment_card_unsupported_ios' : 'payment_card_unsupported'));
+      showToast(context, s.t(externalPaymentsCompiled && !storeBlocksCardInvoices ? 'payment_card_unsupported' : 'payment_invoice_unsupported'));
       return 'failed';
   }
 }

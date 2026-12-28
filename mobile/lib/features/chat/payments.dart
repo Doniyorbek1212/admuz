@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/store_rules.dart';
 import '../../core/tdlib/td_client.dart';
 import '../../l10n/strings.dart';
 import '../../state/telegram.dart';
@@ -60,7 +61,8 @@ Future<String> payRegularInvoice(BuildContext context, TelegramAccount account, 
       ? regular.savedCredentials.first.id
       : await pickOption<String>(context, s.t('payment_card'), {for (final c in regular.savedCredentials) c.id: c.title}, regular.savedCredentials.first.id);
   if (credentialsId == null || !context.mounted) return 'cancelled';
-  if (!await ensureTemporaryPassword(context, account)) return 'cancelled';
+  final passwordTitle = s.t('payment_password');
+  if (!await ensureTemporaryPassword(context, account, title: passwordTitle)) return 'cancelled';
   if (!context.mounted) return 'cancelled';
   final price = invoice.priceParts.fold(0, (sum, p) => sum + p.amount) + shippingAmount;
   final card = regular.savedCredentials.firstWhere((c) => c.id == credentialsId).title;
@@ -92,12 +94,11 @@ Future<String> payRegularInvoice(BuildContext context, TelegramAccount account, 
 }
 
 /// Saved cards, gift minting and Gram withdrawals need a short-lived password made from the 2-step verification password.
-Future<bool> ensureTemporaryPassword(BuildContext context, TelegramAccount account, {String? title}) async {
+Future<bool> ensureTemporaryPassword(BuildContext context, TelegramAccount account, {required String title}) async {
   final state = await guard(context, () => account.send<td.TemporaryPasswordState>(const td.GetTemporaryPasswordState()));
   if (state == null || !context.mounted) return false;
   if (state.hasPassword && state.validFor > 60) return true;
-  final s = context.s;
-  final password = await promptText(context, title: title ?? s.t('payment_password'), label: s.t('password'), obscure: true);
+  final password = await promptText(context, title: title, label: context.t('password'), obscure: true);
   if (password == null || password.isEmpty || !context.mounted) return false;
   final created = await guard(context, () => account.send<td.TemporaryPasswordState>(td.CreateTemporaryPassword(password: password, validFor: 30 * 60)));
   return created?.hasPassword ?? false;
@@ -164,10 +165,13 @@ Future<td.OrderInfo?> _askOrderInfo(BuildContext context, td.Invoice invoice, td
 Future<void> showBankCardInfo(BuildContext context, TelegramAccount account, String number) async {
   final digits = number.replaceAll(RegExp(r'\D'), '');
   td.BankCardInfo? info;
-  try {
-    info = await account.send<td.BankCardInfo>(td.GetBankCardInfo(bankCardNumber: digits));
-  } on TdException catch (error) {
-    debugPrint('bank card info unavailable: $error');
+  // The bank's actions lead to payment pages, so the App Store build only copies the number.
+  if (externalPaymentsCompiled) {
+    try {
+      info = await account.send<td.BankCardInfo>(td.GetBankCardInfo(bankCardNumber: digits));
+    } on TdException catch (error) {
+      debugPrint('bank card info unavailable: $error');
+    }
   }
   if (!context.mounted) return;
   final s = context.s;
