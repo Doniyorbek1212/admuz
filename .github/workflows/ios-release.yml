@@ -31,7 +31,8 @@ defaults:
 jobs:
   ios:
     name: Build, sign and upload
-    runs-on: macos-26
+    # Intel: the arm64 macos-26 pool had no free machines (2026-12-28); same macOS and Xcode.
+    runs-on: macos-26-intel
     timeout-minutes: 300
     env:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
