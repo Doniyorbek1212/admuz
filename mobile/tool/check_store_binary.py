@@ -18,6 +18,9 @@ FORBIDDEN = [
     'payment_card_confirm', 'payment_card_unsupported', 'stars_buy_fragment', 'fragment.com/stars', 'premium_bot_username',
 ]
 
+# TDLib's own list of server options (OptionManager.cpp) has this name in every build; in the app's code it still fails.
+TDLIB_OWN = 'premium_bot_username'
+
 
 def contains(data: bytes, text: str) -> bool:
     """Dart keeps strings as Latin-1, or as UTF-16 when a character does not fit; assets are UTF-8."""
@@ -25,7 +28,12 @@ def contains(data: bytes, text: str) -> bool:
 
 
 def check(blobs: dict[str, bytes]) -> list[str]:
-    problems = [f'{name}: {text}' for name, data in blobs.items() for text in FORBIDDEN if text in name or contains(data, text)]
+    problems = [
+        f'{name}: {text}'
+        for name, data in blobs.items()
+        for text in FORBIDDEN
+        if (text in name or contains(data, text)) and not (text == TDLIB_OWN and Path(name).name in ('tdjson', 'libtdjson.so'))
+    ]
     if not any(contains(data, CONTROL) for data in blobs.values()):
         problems.append(f'control string {CONTROL} not found: this is not the app binary, nothing was checked')
     return problems
@@ -37,6 +45,9 @@ def self_check() -> None:
     assert check({**clean, 'a': b'x/v1/wallet/payme'})
     assert check({**clean, 'a': 'Оплатить через Payme'.encode('utf-16-le')})
     assert check({**clean, 'assets/payme.png': b''})
+    assert check({**clean, 'tdjson.framework/tdjson': TDLIB_OWN.encode()}) == []
+    assert check({**clean, 'tdjson.framework/tdjson': b'checkout_url'})
+    assert check({**clean, 'App.framework/App': TDLIB_OWN.encode()})
     assert check({'App': b'nothing readable'})
 
 
