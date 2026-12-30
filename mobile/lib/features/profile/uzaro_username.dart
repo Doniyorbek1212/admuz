@@ -118,7 +118,10 @@ class _UzaroUsernameScreenState extends ConsumerState<UzaroUsernameScreen> {
         await api.claimUzaroUsername(name);
       } on ApiException catch (error) {
         if (error.code != 'USERNAME_PAID') rethrow;
-        if (!await _buy(api, name)) return;
+        if (!(uzaroBalanceCompiled && await _buy(api, name))) {
+          if (!uzaroBalanceCompiled && mounted) showToast(context, s.t('api_USERNAME_SALE_CLOSED'));
+          return;
+        }
       }
       await refreshUzaroContact(api, ref.read(accountProvider));
       ref.invalidate(myUzaroNameProvider);
@@ -213,16 +216,18 @@ class _UzaroUsernameScreenState extends ConsumerState<UzaroUsernameScreen> {
                     onPressed: _busy || !valid || text.toLowerCase() == widget.current ? null : _save,
                     child: _busy ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(s.t('save')),
                   ),
-                  const SizedBox(height: 16),
-                  Text(s.t('uzaro_username_short_hint'), style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor)),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: _busy ? null : _topUp,
-                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
-                      label: Text(s.t('gifts_topup')),
+                  if (uzaroBalanceCompiled) ...[
+                    const SizedBox(height: 16),
+                    Text(s.t('uzaro_username_short_hint'), style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor)),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : _topUp,
+                        icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+                        label: Text(s.t('gifts_topup')),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               );
             },

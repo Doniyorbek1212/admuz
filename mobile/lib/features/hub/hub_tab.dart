@@ -44,6 +44,10 @@ class HubTab extends ConsumerWidget {
       for (final item in hubToolItems)
         if (item.action != HubAction.ads || !storeBlocksWalletSpending) item,
     ];
+    final funItems = [
+      for (final item in hubFunItems)
+        if (uzaroBalanceCompiled || item.action != HubAction.gifts) item,
+    ];
     final quickLinks = ref.watch(quickLinksProvider);
     final adminLinks = ref.watch(adminQuickLinksProvider).value ?? const <QuickLink>[];
     return Scaffold(
@@ -94,8 +98,8 @@ class HubTab extends ConsumerWidget {
               icon: Icons.auto_awesome_rounded,
               color: const Color(0xFFFF5C8A),
               title: s.t('hub_fun'),
-              trailing: _count(context, hubFunItems.length),
-              tiles: _itemTiles(context, ref, hubFunItems),
+              trailing: _count(context, funItems.length),
+              tiles: _itemTiles(context, ref, funItems),
             ),
             _HubSection(icon: Icons.handyman_rounded, color: const Color(0xFF2EC27E), title: s.t('hub_tools'), trailing: _count(context, toolItems.length), tiles: _itemTiles(context, ref, toolItems)),
             _HubSection(
@@ -231,13 +235,13 @@ Future<void> openHubItem(BuildContext context, WidgetRef ref, HubItem item) asyn
     case HubAction.ai:
       push(ref.read(sadoApiProvider).configured ? const UzaroAiScreen() : HubResultsScreen(title: label, query: item.query ?? label));
     case HubAction.gifts:
-      push(ref.read(sadoApiProvider).configured ? const GiftsScreen() : HubResultsScreen(title: label, query: item.query ?? label));
+      push(uzaroBalanceCompiled && ref.read(sadoApiProvider).configured ? const GiftsScreen() : HubResultsScreen(title: label, query: item.query ?? label));
     case HubAction.themes:
       push(const AppearanceScreen());
     case HubAction.business:
       push(const BusinessScreen());
     case HubAction.ads:
-      push(const AdsScreen());
+      if (uzaroBalanceCompiled) push(const AdsScreen());
     case HubAction.shops:
       push(const MarketScreen());
     case HubAction.support:

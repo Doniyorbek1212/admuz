@@ -33,6 +33,7 @@ import '../settings/misc_extras.dart' show showCollectibleInfo;
 import '../settings/gifts_extras.dart' show OwnerGiftsScreen;
 import '../settings/stars_extras.dart' show paidMessageRevenueProvider;
 import '../../core/api/sado_api.dart';
+import '../../core/store_rules.dart';
 import '../gifts/gift_widgets.dart';
 import '../gifts/profile_background.dart';
 import '../gifts/gift_showcase.dart' show giftRecipientOf;
@@ -148,9 +149,9 @@ class ChatInfoScreen extends ConsumerWidget {
 
     // UZARO extras of a person, group or channel: gifts around the avatar and the picked background (not bots, Saved Messages).
     final giftsFor = giftRecipientOf(account, chat);
-    final canGift = giftsFor != null && ref.read(sadoApiProvider).configured;
+    final canGift = uzaroBalanceCompiled && giftsFor != null && ref.read(sadoApiProvider).configured;
     void sendGift() {
-      if (giftsFor != null) sendUzaroGift(context, recipientId: giftsFor, name: chatTitle(chat, account, s));
+      if (uzaroBalanceCompiled && giftsFor != null) sendUzaroGift(context, recipientId: giftsFor, name: chatTitle(chat, account, s));
     }
     final style = giftsFor == null ? null : ref.watch(userGiftsProvider(giftsFor)).value;
     final background = style?.background;

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/sado_api.dart';
+import '../../core/store_rules.dart';
 import '../../l10n/strings.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
@@ -165,7 +166,7 @@ class _TournamentScreenState extends ConsumerState<TournamentScreen> {
               onRefresh: _load,
               child: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
                 _header(context, t),
-                if (t.prizeUzs > 0) _prizes(context, t),
+                if (uzaroBalanceCompiled && t.prizeUzs > 0) _prizes(context, t),
                 _action(context, t),
                 const SizedBox(height: 8),
                 Text(s.t('g_t_standings'), style: Theme.of(context).textTheme.titleMedium),
@@ -332,7 +333,7 @@ class _StandingTile extends StatelessWidget {
         if (row.fire) const Padding(padding: EdgeInsets.only(left: 4), child: Text('🔥')),
       ]),
       subtitle: Text('${row.rating} · ${s.t('g_t_games', {'n': '${row.games}'})}'
-          '${over && row.prizeUzs > 0 ? ' · ${formatUzs(context, row.prizeUzs)}' : ''}'),
+          '${uzaroBalanceCompiled && over && row.prizeUzs > 0 ? ' · ${formatUzs(context, row.prizeUzs)}' : ''}'),
       trailing: Text('${row.score}', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
     );
   }

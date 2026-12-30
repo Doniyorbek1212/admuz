@@ -6,6 +6,12 @@ import 'dart:io';
 /// to such code; `tool/check_store_binary.py` fails the iOS release when something slips through.
 const externalPaymentsCompiled = _store != 'appstore';
 
+/// False in the App Store build until the Paid Apps Agreement is active: the UZARO balance and everything it buys
+/// (top-up, the gift shop, new badges, frames and short names, paid ads) is left out of that binary, because App
+/// Review 2.5.19 also named the paid gift credits. Set to true to bring In-App Purchase back. Like
+/// [externalPaymentsCompiled], put the constant itself in the condition.
+const uzaroBalanceCompiled = _store != 'appstore';
+
 /// App Store Review Guideline 3.1.1: on iOS, digital goods and services (Telegram Premium and Stars, paid hub
 /// ads, paid shop slots) may be sold only through Apple's In-App Purchase, and the app may not point users to
 /// other ways of paying. Until those go through IAP, the iOS build hides the purchase flows; everything that is
@@ -19,11 +25,11 @@ bool get storeBlocksExternalPayments =>
 
 /// Store builds top the UZARO balance up through the store's own billing (Google Play Billing, App Store In-App
 /// Purchase) instead of Payme or a card transfer.
-bool get storeBillingTopUp => Platform.isIOS || (Platform.isAndroid && _store == 'play');
+bool get storeBillingTopUp => (uzaroBalanceCompiled && Platform.isIOS) || (Platform.isAndroid && _store == 'play');
 
 /// Spending the balance on digital goods (gifts, the badge, names): blocked only where the balance cannot be bought
 /// through the store itself.
-bool get storeBlocksWalletSpending => storeBlocksExternalPayments && !storeBillingTopUp;
+bool get storeBlocksWalletSpending => !uzaroBalanceCompiled || (storeBlocksExternalPayments && !storeBillingTopUp);
 
 /// The Play build also offers the card transfer with a receipt an admin approves, under the Play Billing packs
 /// (the owner's choice, against Play's payments policy for digital goods). iOS keeps In-App Purchase only.

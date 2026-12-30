@@ -1,4 +1,4 @@
-"""Fails when an App Store build still contains payments outside In-App Purchase (App Review 2.5.19).
+"""Fails when an App Store build still contains payments outside In-App Purchase, or the UZARO balance (App Review 2.5.19).
 
 usage: python check_store_binary.py <Runner.app | libapp.so>
 """
@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 # Must be present: proves the Dart strings are readable, so a clean result means something.
-CONTROL = '/v1/wallet/history'
+CONTROL = '/v1/usernames/me'
 
 FORBIDDEN = [
     # Payme and card transfers with a receipt
@@ -16,6 +16,10 @@ FORBIDDEN = [
     'ad_pay_by_card', 'ad_upload_receipt', 'shop_pay_title', 'admin_receipt', 'api_RECEIPT_REQUIRED',
     # Telegram card invoices, Stars and Premium sold outside the App Store
     'payment_card_confirm', 'payment_card_unsupported', 'stars_buy_fragment', 'fragment.com/stars', 'premium_bot_username',
+    # the UZARO balance and what it buys; drop this group when uzaroBalanceCompiled (store_rules.dart) is on again
+    '/v1/wallet', '/v1/gifts/catalog', '/v1/gifts/send', '/v1/badges/buy', '/v1/frames/buy', '/v1/usernames/buy', '/v1/ads/mine', 'pay-wallet',
+    'gifts_topup', 'gifts_balance', 'gifts_buy', 'welcome_bonus_title', 'api_INSUFFICIENT_BALANCE', 'ad_pay_wallet', 'uzaro_username_short_hint',
+    'UZARO balansi', 'баланса UZARO', 'UZARO balance',
 ]
 
 # TDLib's own list of server options (OptionManager.cpp) has this name in every build; in the app's code it still fails.
@@ -44,6 +48,7 @@ def self_check() -> None:
     assert check(clean) == []
     assert check({**clean, 'a': b'x/v1/wallet/payme'})
     assert check({**clean, 'a': 'Оплатить через Payme'.encode('utf-16-le')})
+    assert check({**clean, 'a': 'Пополнить баланс UZARO, с баланса UZARO'.encode('utf-16-le')})
     assert check({**clean, 'assets/payme.png': b''})
     assert check({**clean, 'tdjson.framework/tdjson': TDLIB_OWN.encode()}) == []
     assert check({**clean, 'tdjson.framework/tdjson': b'checkout_url'})
@@ -57,9 +62,9 @@ def main() -> int:
     files = [target] if target.is_file() else [p for p in target.rglob('*') if p.is_file()]
     problems = check({str(p): p.read_bytes() for p in files})
     for problem in problems:
-        print(f'::error::Payment outside In-App Purchase in the App Store build: {problem}')
+        print(f'::error::Payment or balance code in the App Store build: {problem}')
     if not problems:
-        print(f'OK: {len(files)} file(s), no payments outside In-App Purchase')
+        print(f'OK: {len(files)} file(s), no payments outside In-App Purchase, no UZARO balance')
     return 1 if problems else 0
 
 

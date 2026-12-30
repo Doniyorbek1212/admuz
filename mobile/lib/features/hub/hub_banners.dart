@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api/market_models.dart';
 import '../../core/api/sado_api.dart';
+import '../../core/store_rules.dart';
 import '../../l10n/strings.dart';
 import '../../core/interests.dart';
 import '../../widgets/brand.dart' show GoldFrame;
@@ -43,14 +44,15 @@ class _Promo {
 }
 
 /// Shown only while a region has no paid ads, so the slot invites businesses to advertise.
-const _promos = [
-  _Promo(
-    titleKey: 'banner_ad_title',
-    textKey: 'banner_ad_text',
-    icon: Icons.campaign_rounded,
-    colors: [Color(0xFFFF8A3D), Color(0xFFFF4D7A)],
-    screen: AdsScreen(),
-  ),
+const _promos = <_Promo>[
+  if (uzaroBalanceCompiled)
+    _Promo(
+      titleKey: 'banner_ad_title',
+      textKey: 'banner_ad_text',
+      icon: Icons.campaign_rounded,
+      colors: [Color(0xFFFF8A3D), Color(0xFFFF4D7A)],
+      screen: AdsScreen(),
+    ),
 ];
 
 /// Auto-scrolling carousel at the top of the hub: paid ads for the selected region, or the advertise promo when there are none.
@@ -131,6 +133,7 @@ class _HubBannersState extends ConsumerState<HubBanners> {
     final promos = ads.isEmpty ? _promos : const <_Promo>[];
     _count = ads.length + promos.length;
     if (_page >= _count) _page = 0;
+    if (_count == 0) return const SizedBox.shrink();
     _markSeen(ads, _page);
     _warm(ads);
     return Column(

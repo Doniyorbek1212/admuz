@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 
 import '../../core/api/sado_api.dart';
+import '../../core/store_rules.dart';
 import '../../l10n/strings.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
@@ -664,7 +665,7 @@ class TournamentCard extends StatelessWidget {
               _Fact(Icons.timer_outlined, t.timeControl),
               _Fact(Icons.event_rounded, formatWhen(context, t.startsAt)),
               _Fact(Icons.people_alt_outlined, '${t.players}'),
-              if (t.prizeUzs > 0) _Fact(Icons.payments_outlined, formatUzs(context, t.prizeUzs)),
+              if (uzaroBalanceCompiled && t.prizeUzs > 0) _Fact(Icons.payments_outlined, formatUzs(context, t.prizeUzs)),
               if (t.joined) _Fact(Icons.check_circle_rounded, s.t('g_t_joined')),
             ]),
           ]),

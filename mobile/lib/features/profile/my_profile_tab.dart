@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tdlib_ex/td_api.dart' as td;
 
 import '../../core/api/sado_api.dart';
+import '../../core/store_rules.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart' show brandGold, brandGoldGradient, brandGradient;
 import '../../l10n/strings.dart';
@@ -127,7 +128,7 @@ class MyProfileTab extends ConsumerWidget {
           : _StatusBarShield(
               child: RefreshIndicator(
                 onRefresh: () async {
-                  ref.invalidate(walletProvider);
+                  if (uzaroBalanceCompiled) ref.invalidate(walletProvider);
                   ref.invalidate(_receivedProvider);
                   ref.invalidate(_myStoriesProvider);
                   ref.invalidate(_myFullInfoProvider);
@@ -141,7 +142,7 @@ class MyProfileTab extends ConsumerWidget {
                     const SizedBox(height: 12),
                     const _WrappedGiftsCard(),
                     _actions(context, ref),
-                    if (ref.watch(sadoApiProvider).configured) const _WalletCard(),
+                    if (uzaroBalanceCompiled && ref.watch(sadoApiProvider).configured) const _WalletCard(),
                     _infoCard(context, ref, me),
                     _stories(context, ref),
                   ],
@@ -383,7 +384,7 @@ class MyProfileTab extends ConsumerWidget {
           }),
         if (giftsOn && giftsHidden != null)
           item(Icons.auto_awesome_rounded, const Color(0xFFE5486A), s.t('gifts_animation'), () => _playAllShows(context, ref)),
-        if (giftsOn)
+        if (uzaroBalanceCompiled && giftsOn)
           item(Icons.card_giftcard_rounded, brandGold, s.t('gifts_title'), () async {
             await _push(context, const GiftsScreen());
             ref.invalidate(_giftsHiddenProvider);

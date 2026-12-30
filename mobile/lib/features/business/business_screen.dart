@@ -100,24 +100,27 @@ class _BusinessScreenState extends ConsumerState<BusinessScreen> {
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => _open(MyShopScreen(shopId: shop.id)),
         ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-        child: FilledButton.icon(
-          // iOS: further shops are paid outside the App Store, so only the free ones can be opened there.
-          onPressed: storeBlocksExternalPayments && my.nextShopPriceUzs > 0 ? null : _newShop,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          icon: const Icon(Icons.add_business_rounded),
-          label: Text(s.t(my.shops.isEmpty ? 'biz_open_shop' : 'biz_new_shop')),
+      // A further shop costs money: the App Store build sells none, so it offers only the free ones.
+      if (uzaroBalanceCompiled || my.nextShopPriceUzs == 0) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          child: FilledButton.icon(
+            // iOS: further shops are paid outside the App Store, so only the free ones can be opened there.
+            onPressed: storeBlocksExternalPayments && my.nextShopPriceUzs > 0 ? null : _newShop,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            icon: const Icon(Icons.add_business_rounded),
+            label: Text(s.t(my.shops.isEmpty ? 'biz_open_shop' : 'biz_new_shop')),
+          ),
         ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
-        child: Text(
-          my.nextShopPriceUzs > 0 ? s.t('biz_new_shop_paid', {'price': formatUzs(context, my.nextShopPriceUzs)}) : s.t('biz_free_shops', {'n': '${my.freeLimit}'}),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: my.nextShopPriceUzs > 0 ? const Color(0xFFF5A623) : theme.hintColor, fontSize: 13),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+          child: Text(
+            uzaroBalanceCompiled && my.nextShopPriceUzs > 0 ? s.t('biz_new_shop_paid', {'price': formatUzs(context, my.nextShopPriceUzs)}) : s.t('biz_free_shops', {'n': '${my.freeLimit}'}),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: my.nextShopPriceUzs > 0 ? const Color(0xFFF5A623) : theme.hintColor, fontSize: 13),
+          ),
         ),
-      ),
+      ],
     ]);
   }
 }

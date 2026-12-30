@@ -164,7 +164,7 @@ class _FrameShopScreenState extends ConsumerState<FrameShopScreen> {
     final s = context.s;
     final theme = Theme.of(context);
     final me = ref.read(accountProvider).myId;
-    final items = shop.items.where((f) => f.onSale || shop.owned.contains(f.key)).toList();
+    final items = shop.items.where((f) => (uzaroBalanceCompiled && f.onSale) || shop.owned.contains(f.key)).toList();
     if (items.isEmpty) return EmptyState(icon: Icons.filter_frames_rounded, title: s.t('frames_empty'));
     final picked = shop.byKey(_picked ?? shop.equipped ?? items.first.key) ?? items.first;
     return Column(children: [
@@ -172,10 +172,11 @@ class _FrameShopScreenState extends ConsumerState<FrameShopScreen> {
       Center(child: FramedAvatar(frame: picked, size: 120, child: UserAvatar(userId: me, size: 120, showOnline: false))),
       const SizedBox(height: 28),
       Text(picked.titleFor(s.locale), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
-        child: Text(s.t('frames_hint'), textAlign: TextAlign.center, style: TextStyle(color: theme.hintColor, fontSize: 13)),
-      ),
+      if (uzaroBalanceCompiled)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+          child: Text(s.t('frames_hint'), textAlign: TextAlign.center, style: TextStyle(color: theme.hintColor, fontSize: 13)),
+        ),
       Expanded(
         child: GridView.builder(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -216,7 +217,7 @@ class _FrameShopScreenState extends ConsumerState<FrameShopScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              shop.equipped == frame.key ? s.t('frames_wearing') : owned ? s.t('frames_owned') : formatUzs(context, frame.priceUzs),
+              shop.equipped == frame.key ? s.t('frames_wearing') : owned ? s.t('frames_owned') : (uzaroBalanceCompiled ? formatUzs(context, frame.priceUzs) : ''),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: owned ? brandGold : theme.hintColor),
             ),
           ]),
@@ -248,24 +249,25 @@ class _FrameShopScreenState extends ConsumerState<FrameShopScreen> {
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
         child: busy ?? Text(s.t('frames_wear')),
       );
-    } else if (storeBlocksWalletSpending) {
-      // Where the balance could only be bought outside the store it may not buy digital goods.
-      button = const SizedBox.shrink();
-    } else {
+    } else if (uzaroBalanceCompiled && !storeBlocksWalletSpending) {
       button = FilledButton.icon(
         onPressed: _busy ? null : (enough ? () => _run(() => api.buyFrame(picked.key), 'frames_bought') : _topUp),
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
         icon: busy ?? Icon(enough ? Icons.filter_frames_rounded : Icons.account_balance_wallet_rounded),
         label: Text(enough ? s.t('frames_buy', {'price': formatUzs(context, picked.priceUzs)}) : s.t('gifts_topup')),
       );
+    } else {
+      // Where the balance could only be bought outside the store it may not buy digital goods.
+      button = const SizedBox.shrink();
     }
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${s.t('gifts_balance')}: ${formatUzs(context, shop.balanceUzs)}', textAlign: TextAlign.center,
-              style: TextStyle(color: theme.hintColor)),
+          if (uzaroBalanceCompiled)
+            Text('${s.t('gifts_balance')}: ${formatUzs(context, shop.balanceUzs)}', textAlign: TextAlign.center,
+                style: TextStyle(color: theme.hintColor)),
           const SizedBox(height: 8),
           button,
         ]),

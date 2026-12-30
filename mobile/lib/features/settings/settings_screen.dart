@@ -7,10 +7,11 @@ import '../../core/config.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../core/api/sado_api.dart';
+import '../../core/store_rules.dart';
 import '../gifts/gift_widgets.dart';
 import '../gifts/profile_background.dart';
-import '../gifts/avatar_frames.dart' show FrameShopScreen;
-import '../gifts/uzaro_badge.dart' show showUzaroBadgeSheet;
+import '../gifts/avatar_frames.dart' show FrameShopScreen, frameShopProvider;
+import '../gifts/uzaro_badge.dart' show showUzaroBadgeSheet, uzaroBadgeProvider;
 import '../../l10n/strings.dart';
 import '../../state/providers.dart';
 import '../../state/settings.dart';
@@ -147,9 +148,10 @@ class SettingsScreen extends ConsumerWidget {
       children: [
         // Same set and order as aka Messenger's own section.
         _row(context, Icons.settings_rounded, const Color(0xFF2E9BF0), s.t('uzaro_settings'), screen: const UzaroSettingsScreen()),
-        if (ref.read(sadoApiProvider).configured)
+        // Without the balance (App Store build) only owners get these rows, to restyle or take off what they have.
+        if (ref.read(sadoApiProvider).configured && (uzaroBalanceCompiled || ref.watch(uzaroBadgeProvider(account.myId)).value != null))
           _row(context, Icons.verified_rounded, const Color(0xFFD4A94E), s.t('uzaro_badge'), onTap: () => showUzaroBadgeSheet(context, ref)),
-        if (ref.read(sadoApiProvider).configured)
+        if (ref.read(sadoApiProvider).configured && (uzaroBalanceCompiled || (ref.watch(frameShopProvider).value?.owned.isNotEmpty ?? false)))
           _row(context, Icons.filter_frames_rounded, const Color(0xFFFF8A3D), s.t('frames_title'), screen: const FrameShopScreen()),
         _row(context, Icons.wifi_tethering_rounded, const Color(0xFF2EAD5B), s.t('online_contacts'), screen: const OnlineContactsScreen()),
         _row(context, Icons.cleaning_services_rounded, const Color(0xFF4A6CF7), s.t('cache_cleaner'), screen: const StorageUsageScreen()),
